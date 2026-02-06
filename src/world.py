@@ -3,6 +3,7 @@ import yaml
 
 from view.camera import Camera
 from view.collision_system import CollisionSystem
+from view.obstacle_view import ObstacleView
 from view.robot_view import RobotView
 
 
@@ -32,6 +33,7 @@ class World:
         self.world_surface = pygame.Surface(self.world_size)
 
         self.views: list[RobotView] = []
+        self.obstacles: list[ObstacleView] = []
         self.running = False
         self.camera = Camera(self.world_size, self.size)
         self._panning = False
@@ -39,6 +41,9 @@ class World:
 
     def add_robot(self, view: RobotView) -> None:
         self.views.append(view)
+
+    def add_obstacle(self, obstacle: ObstacleView) -> None:
+        self.obstacles.append(obstacle)
 
     def update(self, dt: float) -> None:
         self._handle_input()
@@ -50,6 +55,8 @@ class World:
 
     def draw(self) -> None:
         self.world_surface.fill(self.background_color)
+        for obstacle in self.obstacles:
+            obstacle.draw(self.world_surface)
         for view in self.views:
             view.draw(self.world_surface)
 
@@ -126,6 +133,9 @@ class World:
             if other is view:
                 continue
             if CollisionSystem.is_colliding(view, other):
+                return True
+        for obstacle in self.obstacles:
+            if CollisionSystem.is_colliding(view, obstacle):
                 return True
         return False
 

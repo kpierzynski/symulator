@@ -52,7 +52,7 @@ class RobotView(Drawable, ICollidable):
                 return float(value) if value is not None else 0.0
         return 0.0
 
-    def get_polygon(self) -> list[tuple[float, float]]:
+    def get_polygons(self) -> list[list[tuple[float, float]]]:
         radius = 20.0
         vertices: list[tuple[float, float]] = []
         for i in range(16):
@@ -60,4 +60,4 @@ class RobotView(Drawable, ICollidable):
             x = self.x + math.cos(angle) * radius
             y = self.y + math.sin(angle) * radius
             vertices.append((x, y))
-        return vertices
+        return [vertices]

@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from factories.obstacle_factory import ObstacleFactory
 from factories.robot_drawable_factory import RobotDrawableFactory
 from world import World
 
@@ -13,6 +14,11 @@ def main() -> None:
 
     world.add_robot(view1)
     world.add_robot(view2)
+
+    obstacle = ObstacleFactory.create(
+        points=[(300, 200), (500, 200), (550, 300), (500, 400), (300, 400)],
+    )
+    world.add_obstacle(obstacle)
 
     world.run()
 
