@@ -1,18 +1,21 @@
-from factories.robot_factory import RobotFactory
-from time import sleep, time
+from pathlib import Path
 
-print("start")
+from factories.robot_drawable_factory import RobotDrawableFactory
+from world import World
 
-robot1 = RobotFactory.create()
-robot2 = RobotFactory.create()
 
-last_time = time()
+def main() -> None:
+    config_path = Path(__file__).with_name("config.yaml")
+    world = World(str(config_path))
 
-while True:
-    dt = time() - last_time
-    robot1.update(dt)
-    robot2.update(dt)
+    view1 = RobotDrawableFactory.create(position=(200, 300))
+    view2 = RobotDrawableFactory.create(position=(600, 300))
 
-    last_time = time()
+    world.add_robot(view1)
+    world.add_robot(view2)
 
-    sleep(1)
+    world.run()
+
+
+if __name__ == "__main__":
+    main()

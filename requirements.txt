@@ -1,6 +1,6 @@
 imgui==2.0.0
-packaging @ file:///home/task_176104874243446/conda-bld/packaging_1761049080023/work
 pygame==2.6.1
+PyYAML==6.0.2
 PyOpenGL==3.1.10
 setuptools==80.10.1
 wheel==0.46.3

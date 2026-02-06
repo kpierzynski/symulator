@@ -4,6 +4,6 @@ from view.robot_view import RobotView
 
 class RobotDrawableFactory:
     @classmethod
-    def create(cls) -> RobotView:
+    def create(cls, position: tuple[int, int] = (0, 0)) -> RobotView:
         robot = RobotFactory.create()
-        return RobotView(robot)
+        return RobotView(robot, position=position)
