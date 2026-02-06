@@ -1,3 +1,4 @@
+from core.actuator import Actuator
 from core.sensor import Sensor
 from core.subscriber import Subscriber, Event
 from sensors.distance_sensor import DistanceSensor
@@ -9,9 +10,10 @@ class Robot(Subscriber):
             print(sender.name)
         print("Robot got message", event)
 
-    def __init__(self, robot_id: int, sensors: list[Sensor]):
+    def __init__(self, robot_id: int, sensors: list[Sensor], actuators: list[Actuator]):
         self.robot_id = robot_id
         self.sensors = sensors
+        self.actuators = actuators
 
         for sensor in self.sensors:
             sensor.subscribe(self)
@@ -19,4 +21,5 @@ class Robot(Subscriber):
     def update(self, dt: float) -> None:
         for sensor in self.sensors:
             sensor.update(dt)
-
+        for actuator in self.actuators:
+            actuator.update(dt)

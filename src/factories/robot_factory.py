@@ -1,4 +1,5 @@
 from core.robot import Robot
+from actuators.motor import Motor
 from sensors.distance_sensor import DistanceSensor
 
 
@@ -8,7 +9,13 @@ class RobotFactory:
     @classmethod
     def create(cls):
         sensor = DistanceSensor()
-        robot = Robot(robot_id=cls._next_id, sensors=[sensor])
+        left_motor = Motor(name="left_motor")
+        right_motor = Motor(name="right_motor")
+        robot = Robot(
+            robot_id=cls._next_id,
+            sensors=[sensor],
+            actuators=[left_motor, right_motor],
+        )
 
         cls._next_id += 1
         return robot

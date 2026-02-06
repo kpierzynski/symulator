@@ -23,20 +23,21 @@ class World:
         self.screen = pygame.display.set_mode(self.size)
         self.clock = pygame.time.Clock()
 
-        self.robots: list[RobotView] = []
+        self.views: list[RobotView] = []
         self.running = False
 
     def add_robot(self, view: RobotView) -> None:
-        self.robots.append(view)
+        self.views.append(view)
 
     def update(self, dt: float) -> None:
-        for robot in self.robots:
-            robot.update_draw(dt)
+        self._handle_input()
+        for view in self.views:
+            view.update_draw(dt)
 
     def draw(self) -> None:
         self.screen.fill(self.background_color)
-        for robot in self.robots:
-            robot.draw(self.screen)
+        for view in self.views:
+            view.draw(self.screen)
         pygame.display.flip()
 
     def run(self) -> None:
@@ -51,6 +52,34 @@ class World:
             self.draw()
 
         pygame.quit()
+
+    def _handle_input(self) -> None:
+        keys = pygame.key.get_pressed()
+        forward = 0.0
+        turn = 0.0
+
+        if keys[pygame.K_w]:
+            forward += 1.0
+        if keys[pygame.K_s]:
+            forward -= 1.0
+        if keys[pygame.K_a]:
+            turn -= 1.0
+        if keys[pygame.K_d]:
+            turn += 1.0
+
+        turn_scale = 0.5
+        left = forward - (turn * turn_scale)
+        right = forward + (turn * turn_scale)
+
+        left = max(-1.0, min(1.0, left))
+        right = max(-1.0, min(1.0, right))
+
+        for view in self.views:
+            for actuator in view.robot.actuators:
+                if actuator.name == "left_motor":
+                    actuator.set_input(left)
+                elif actuator.name == "right_motor":
+                    actuator.set_input(right)
 
     @staticmethod
     def _load_config(config_path: str) -> dict[str, str | float | dict | list]:
