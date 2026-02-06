@@ -1,6 +1,7 @@
 import pygame
 import yaml
 
+from view.camera import Camera
 from view.robot_view import RobotView
 
 
@@ -13,18 +14,27 @@ class World:
         height = int(window_cfg.get("height"))
 
         self.size = (width, height)
-        self.fps = int(config.get("fps", 60))
+        self.fps = int(config.get("fps"))
 
         background_cfg = config.get("background", {})
         color = background_cfg.get("color", [0, 0, 0])
         self.background_color = (int(color[0]), int(color[1]), int(color[2]))
 
+        world_cfg = config.get("world")
+        world_width = int(world_cfg.get("width"))
+        world_height = int(world_cfg.get("height"))
+        self.world_size = (world_width, world_height)
+
         pygame.init()
         self.screen = pygame.display.set_mode(self.size)
         self.clock = pygame.time.Clock()
+        self.world_surface = pygame.Surface(self.world_size)
 
         self.views: list[RobotView] = []
         self.running = False
+        self.camera = Camera(self.world_size, self.size)
+        self._panning = False
+        self._last_mouse_pos: tuple[int, int] | None = None
 
     def add_robot(self, view: RobotView) -> None:
         self.views.append(view)
@@ -35,9 +45,16 @@ class World:
             view.update_draw(dt)
 
     def draw(self) -> None:
-        self.screen.fill(self.background_color)
+        self.world_surface.fill(self.background_color)
         for view in self.views:
-            view.draw(self.screen)
+            view.draw(self.world_surface)
+
+        view_rect = self.camera.get_view_rect()
+        view_rect.clamp_ip(self.world_surface.get_rect())
+        frame = self.world_surface.subsurface(view_rect)
+        if self.camera.zoom != 1.0:
+            frame = pygame.transform.smoothscale(frame, self.size)
+        self.screen.blit(frame, (0, 0))
         pygame.display.flip()
 
     def run(self) -> None:
@@ -46,6 +63,25 @@ class World:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     self.running = False
+                elif event.type == pygame.MOUSEBUTTONDOWN:
+                    if event.button == 1:
+                        self._panning = True
+                        self._last_mouse_pos = event.pos
+                elif event.type == pygame.MOUSEBUTTONUP:
+                    if event.button == 1:
+                        self._panning = False
+                        self._last_mouse_pos = None
+                elif event.type == pygame.MOUSEMOTION and self._panning:
+                    if self._last_mouse_pos is not None:
+                        dx = event.pos[0] - self._last_mouse_pos[0]
+                        dy = event.pos[1] - self._last_mouse_pos[1]
+                        self.camera.move(-dx / self.camera.zoom, -dy / self.camera.zoom)
+                        self._last_mouse_pos = event.pos
+                elif event.type == pygame.MOUSEWHEEL:
+                    if event.y > 0:
+                        self.camera.zoom_by(1.1)
+                    elif event.y < 0:
+                        self.camera.zoom_by(1 / 1.1)
 
             dt = self.clock.tick(self.fps) / 1000.0
             self.update(dt)
