@@ -8,7 +8,7 @@ class DistanceSensor(Sensor):
 
         self.cnt = 0
 
-    def update(self) -> None:
+    def update(self, dt: float) -> None:
         print(f"Called update from sensor {self.name}")
 
         if self.cnt % 2 == 0:

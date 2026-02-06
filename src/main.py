@@ -1,13 +1,18 @@
 from factories.robot_factory import RobotFactory
-from time import sleep
+from time import sleep, time
 
 print("start")
 
 robot1 = RobotFactory.create()
 robot2 = RobotFactory.create()
 
+last_time = time()
+
 while True:
-    robot1.update()
-    robot2.update()
+    dt = time() - last_time
+    robot1.update(dt)
+    robot2.update(dt)
+
+    last_time = time()
 
     sleep(1)

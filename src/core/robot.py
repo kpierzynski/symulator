@@ -16,7 +16,7 @@ class Robot(Subscriber):
         for sensor in self.sensors:
             sensor.subscribe(self)
 
-    def update(self):
+    def update(self, dt: float) -> None:
         for sensor in self.sensors:
-            sensor.update()
+            sensor.update(dt)
 

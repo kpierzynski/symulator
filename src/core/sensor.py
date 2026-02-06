@@ -17,5 +17,5 @@ class Sensor(ABC, Publisher):
         self._data: SensorData | None = None
 
     @abstractmethod
-    def update(self) -> None:
+    def update(self, dt: float) -> None:
         pass
