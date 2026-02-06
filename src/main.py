@@ -8,8 +8,8 @@ def main() -> None:
     config_path = Path(__file__).with_name("config.yaml")
     world = World(str(config_path))
 
-    view1 = RobotDrawableFactory.create(position=(200, 300))
-    view2 = RobotDrawableFactory.create(position=(600, 300))
+    view1 = RobotDrawableFactory.create(position=(200, 300), heading=90.0)
+    view2 = RobotDrawableFactory.create(position=(200, 600), heading=-90.0)
 
     world.add_robot(view1)
     world.add_robot(view2)

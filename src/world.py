@@ -2,6 +2,7 @@ import pygame
 import yaml
 
 from view.camera import Camera
+from view.collision_system import CollisionSystem
 from view.robot_view import RobotView
 
 
@@ -42,7 +43,10 @@ class World:
     def update(self, dt: float) -> None:
         self._handle_input()
         for view in self.views:
+            prev_pose = (view.x, view.y, view.heading)
             view.update_draw(dt)
+            if self._collides_with_any(view):
+                view.x, view.y, view.heading = prev_pose
 
     def draw(self) -> None:
         self.world_surface.fill(self.background_color)
@@ -116,6 +120,14 @@ class World:
                     actuator.set_input(left)
                 elif actuator.name == "right_motor":
                     actuator.set_input(right)
+
+    def _collides_with_any(self, view: RobotView) -> bool:
+        for other in self.views:
+            if other is view:
+                continue
+            if CollisionSystem.is_colliding(view, other):
+                return True
+        return False
 
     @staticmethod
     def _load_config(config_path: str) -> dict[str, str | float | dict | list]:
