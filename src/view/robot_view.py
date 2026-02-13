@@ -43,13 +43,13 @@ class RobotView(Drawable, ICollidable, IInspectable):
     def draw(self, surface: Surface) -> None:
         color = (255, 255, 255)
         center = (int(self.x), int(self.y))
-        pygame.draw.circle(surface, color, center, 20, 4)
+        pygame.draw.circle(surface, color, center, 20, 1)
 
         nose_length = 24
         heading_rad = math.radians(self.heading)
         nose_x = self.x + math.cos(heading_rad) * nose_length
         nose_y = self.y + math.sin(heading_rad) * nose_length
-        pygame.draw.line(surface, color, center, (int(nose_x), int(nose_y)), 2)
+        pygame.draw.line(surface, color, center, (int(nose_x), int(nose_y)), 1)
 
     def _get_motor_input(self, name: str) -> float:
         for actuator in self.robot.actuators:

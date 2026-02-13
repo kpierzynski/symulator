@@ -1,9 +1,26 @@
 window:
-  width: 800
-  height: 600
+  width: 1200
+  height: 800
 world:
-  width: 1000
-  height: 1000
+  width: 5000
+  height: 5000
 fps: 24
 background:
   color: [30,30,30]
+controls_panel:
+  title: "Simulation Controls"
+  x: 12
+  y: 12
+  width: 360
+  height: 420
+  padding_x: 12
+  status_y: 12
+  status_height: 24
+  toggle_y: 40
+  toggle_height: 34
+  selected_header_y: 88
+  selected_id_y: 112
+  row_start_y: 148
+  row_height: 30
+  label_width: 120
+  field_height: 24

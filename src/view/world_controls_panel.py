@@ -5,33 +5,81 @@ from view.inspectable import IInspectable
 
 
 class WorldControlsPanel:
-    def __init__(self, screen_size: tuple[int, int]):
+    def __init__(
+        self,
+        screen_size: tuple[int, int],
+        config: dict[str, str | int | float],
+    ):
+        self._window_x = int(config["x"])
+        self._window_y = int(config["y"])
+        self._window_width = int(config["width"])
+        self._window_height = int(config["height"])
+        self._title = str(config["title"])
+        self._padding_x = int(config["padding_x"])
+        self._status_y = int(config["status_y"])
+        self._status_height = int(config["status_height"])
+        self._toggle_y = int(config["toggle_y"])
+        self._toggle_height = int(config["toggle_height"])
+        self._selected_header_y = int(config["selected_header_y"])
+        self._selected_id_y = int(config["selected_id_y"])
+        self._row_start_y = int(config["row_start_y"])
+        self._row_height = int(config["row_height"])
+        self._label_width = int(config["label_width"])
+        self._field_height = int(config["field_height"])
+        self._content_width = self._window_width - (self._padding_x * 2)
+        self._entry_width = self._content_width - self._label_width
+
         self.ui_manager = pygame_gui.UIManager(screen_size)
         self.ui_window = pygame_gui.elements.UIWindow(
-            rect=pygame.Rect(10, 10, 320, 360),
+            rect=pygame.Rect(
+                self._window_x,
+                self._window_y,
+                self._window_width,
+                self._window_height,
+            ),
             manager=self.ui_manager,
-            window_display_title="Controls",
+            window_display_title=self._title,
         )
         self.ui_status = pygame_gui.elements.UILabel(
-            relative_rect=pygame.Rect(10, 10, 280, 24),
+            relative_rect=pygame.Rect(
+                self._padding_x,
+                self._status_y,
+                self._content_width,
+                self._status_height,
+            ),
             text="Obstacles: ON",
             manager=self.ui_manager,
             container=self.ui_window,
         )
         self.ui_toggle_obstacles = pygame_gui.elements.UIButton(
-            relative_rect=pygame.Rect(10, 40, 280, 30),
-            text="Toggle obstacles",
+            relative_rect=pygame.Rect(
+                self._padding_x,
+                self._toggle_y,
+                self._content_width,
+                self._toggle_height,
+            ),
+            text="Toggle Obstacles",
             manager=self.ui_manager,
             container=self.ui_window,
         )
         self.ui_selected_header = pygame_gui.elements.UILabel(
-            relative_rect=pygame.Rect(10, 80, 280, 24),
-            text="Selected object",
+            relative_rect=pygame.Rect(
+                self._padding_x,
+                self._selected_header_y,
+                self._content_width,
+                self._field_height,
+            ),
+            text="Selected Object",
             manager=self.ui_manager,
             container=self.ui_window,
         )
         self.ui_selected_id = pygame_gui.elements.UILabel(
-            relative_rect=pygame.Rect(10, 104, 280, 20),
+            relative_rect=pygame.Rect(
+                self._padding_x,
+                self._selected_id_y,
+                self._content_width,
+                self._field_height,
+            ),
             text="id: -",
             manager=self.ui_manager,
             container=self.ui_window,
@@ -93,22 +141,32 @@ class WorldControlsPanel:
         if self._selected is None:
             return
 
-        y = 130
+        y = self._row_start_y
         for field_name in self._selected.get_numeric_fields().keys():
             label = pygame_gui.elements.UILabel(
-                relative_rect=pygame.Rect(10, y, 90, 20),
+                relative_rect=pygame.Rect(
+                    self._padding_x,
+                    y,
+                    self._label_width,
+                    self._field_height,
+                ),
                 text=f"{self._field_label(field_name)}:",
                 manager=self.ui_manager,
                 container=self.ui_window,
             )
             entry = pygame_gui.elements.UITextEntryLine(
-                relative_rect=pygame.Rect(100, y - 2, 190, 24),
+                relative_rect=pygame.Rect(
+                    self._padding_x + self._label_width,
+                    y,
+                    self._entry_width,
+                    self._field_height,
+                ),
                 manager=self.ui_manager,
                 container=self.ui_window,
             )
             self._field_labels.append(label)
             self._field_entries[field_name] = entry
-            y += 26
+            y += self._row_height
 
     def _refresh_selected_ui(self, force: bool) -> None:
         if self._selected is None:
@@ -170,7 +228,7 @@ class WorldControlsPanel:
 
     @staticmethod
     def _field_label(field_name: str) -> str:
-        return field_name.replace("_", " ")
+        return field_name.replace("_", " ").title()
 
     @staticmethod
     def _parse_float(text: str) -> float | None:

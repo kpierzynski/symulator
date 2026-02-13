@@ -34,7 +34,10 @@ class World:
         self.screen = pygame.display.set_mode(self.size)
         self.clock = pygame.time.Clock()
         self.world_surface = pygame.Surface(self.world_size)
-        self.controls_panel = WorldControlsPanel(self.size)
+        controls_panel_cfg = config.get("controls_panel")
+        if not isinstance(controls_panel_cfg, dict):
+            raise ValueError("Missing or invalid 'controls_panel' section in config.")
+        self.controls_panel = WorldControlsPanel(self.size, controls_panel_cfg)
 
         self.views: list[RobotView] = []
         self.selectables: list[ICollidable] = []
