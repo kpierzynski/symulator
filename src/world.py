@@ -50,9 +50,9 @@ class World:
 
     def add_obstacle(self, obstacle: ObstacleView) -> None:
         self.obstacles.append(obstacle)
+        self.selectables.append(obstacle)
 
     def update(self, dt: float) -> None:
-        self._handle_input()
         for view in self.views:
             prev_pose = (view.x, view.y, view.heading)
             view.update_draw(dt)
@@ -121,37 +121,6 @@ class World:
 
         pygame.quit()
 
-    def _handle_input(self) -> None:
-        keys = pygame.key.get_pressed()
-        forward = 0.0
-        turn = 0.0
-
-        if keys[pygame.K_w]:
-            forward += 1.0
-        if keys[pygame.K_s]:
-            forward -= 1.0
-        if keys[pygame.K_a]:
-            turn -= 1.0
-        if keys[pygame.K_d]:
-            turn += 1.0
-
-        turn_scale = 0.5
-        left = forward - (turn * turn_scale)
-        right = forward + (turn * turn_scale)
-        left = max(-1.0, min(1.0, left))
-        right = max(-1.0, min(1.0, right))
-        manual_control = left != 0.0 or right != 0.0
-
-        for view in self.views:
-            if manual_control:
-                self._set_motor_inputs(view, left, right)
-                continue
-            override = self.controls_panel.get_motor_override(view.get_inspectable_id())
-            if override is not None:
-                self._set_motor_inputs(view, override[0], override[1])
-            else:
-                self._set_motor_inputs(view, 0.0, 0.0)
-
     def _collides_with_any(self, view: RobotView) -> bool:
         for other in self.views:
             if other is view:
@@ -163,14 +132,6 @@ class World:
                 if CollisionSystem.is_colliding(view, obstacle):
                     return True
         return False
-
-    @staticmethod
-    def _set_motor_inputs(view: RobotView, left: float, right: float) -> None:
-        for actuator in view.robot.actuators:
-            if actuator.name == "left_motor":
-                actuator.set_input(left)
-            elif actuator.name == "right_motor":
-                actuator.set_input(right)
 
     @staticmethod
     def _load_config(config_path: str) -> dict[str, str | float | dict | list]:

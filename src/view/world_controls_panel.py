@@ -42,7 +42,6 @@ class WorldControlsPanel:
         self._focused_entry: pygame_gui.elements.UITextEntryLine | None = None
         self._field_labels: list[pygame_gui.elements.UILabel] = []
         self._field_entries: dict[str, pygame_gui.elements.UITextEntryLine] = {}
-        self._motor_overrides: dict[str, tuple[float, float]] = {}
 
     @property
     def obstacles_enabled(self) -> bool:
@@ -54,9 +53,6 @@ class WorldControlsPanel:
         self._focused_entry = None
         self._rebuild_fields()
         self._refresh_selected_ui(force=True)
-
-    def get_motor_override(self, inspectable_id: str) -> tuple[float, float] | None:
-        return self._motor_overrides.get(inspectable_id)
 
     def is_mouse_over(self, pos: tuple[int, int]) -> bool:
         return self.ui_window.get_abs_rect().collidepoint(pos)
@@ -145,19 +141,6 @@ class WorldControlsPanel:
             return
 
         self._selected.set_numeric_field(field_name, value)
-        self._save_motor_override_if_applicable()
-
-    def _save_motor_override_if_applicable(self) -> None:
-        if self._selected is None:
-            return
-        fields = self._selected.get_numeric_fields()
-        if "left_motor" not in fields or "right_motor" not in fields:
-            return
-        inspectable_id = self._selected.get_inspectable_id()
-        self._motor_overrides[inspectable_id] = (
-            max(-1.0, min(1.0, fields["left_motor"])),
-            max(-1.0, min(1.0, fields["right_motor"])),
-        )
 
     def _field_for_entry(self, entry_obj: object) -> str | None:
         for field_name, entry in self._field_entries.items():
