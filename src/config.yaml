@@ -9,18 +9,17 @@ background:
   color: [30,30,30]
 controls_panel:
   title: "Simulation Controls"
-  x: 12
-  y: 12
+  padding_x: 22
+  padding_y: 22
   width: 360
   height: 420
-  padding_x: 12
-  status_y: 12
-  status_height: 24
-  toggle_y: 40
-  toggle_height: 34
-  selected_header_y: 88
-  selected_id_y: 112
-  row_start_y: 148
-  row_height: 30
+  content_padding: 12
   label_width: 120
-  field_height: 24
+  row_height: 30
+  row_gap: 6
+  theme:
+    background: "#FFFFFF"
+    text: "#000000"
+    border: "#000000"
+    hover: "#F2F2F2"
+    active: "#EAEAEA"

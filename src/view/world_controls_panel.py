@@ -1,3 +1,5 @@
+import json
+
 import pygame
 import pygame_gui
 
@@ -8,28 +10,48 @@ class WorldControlsPanel:
     def __init__(
         self,
         screen_size: tuple[int, int],
-        config: dict[str, str | int | float],
+        config: dict[str, object],
     ):
-        self._window_x = int(config["x"])
-        self._window_y = int(config["y"])
+        self._window_x = int(config["padding_x"])
+        self._window_y = int(config["padding_y"])
         self._window_width = int(config["width"])
         self._window_height = int(config["height"])
         self._title = str(config["title"])
-        self._padding_x = int(config["padding_x"])
-        self._status_y = int(config["status_y"])
-        self._status_height = int(config["status_height"])
-        self._toggle_y = int(config["toggle_y"])
-        self._toggle_height = int(config["toggle_height"])
-        self._selected_header_y = int(config["selected_header_y"])
-        self._selected_id_y = int(config["selected_id_y"])
-        self._row_start_y = int(config["row_start_y"])
-        self._row_height = int(config["row_height"])
-        self._label_width = int(config["label_width"])
-        self._field_height = int(config["field_height"])
-        self._content_width = self._window_width - (self._padding_x * 2)
-        self._entry_width = self._content_width - self._label_width
 
-        self.ui_manager = pygame_gui.UIManager(screen_size)
+        self._content_padding = int(config["content_padding"])
+        self._label_width = int(config["label_width"])
+        self._row_height = int(config["row_height"])
+        self._row_gap = int(config["row_gap"])
+
+        self._content_width = self._window_width - (self._content_padding * 2)
+        self._field_height = max(22, self._row_height - 6)
+
+        self._top_y = self._content_padding
+        self._separator_y = self._top_y + self._row_height + self._row_gap
+        self._selection_y = self._separator_y + self._row_gap
+        self._fields_panel_y = self._selection_y + self._row_height + self._row_gap
+        self._fields_panel_height = (
+            self._window_height - self._fields_panel_y - self._content_padding
+        )
+
+        self._fields_inner_padding = self._row_gap
+        self._panel_content_width = self._content_width - (self._fields_inner_padding * 2)
+        self._entry_width = self._panel_content_width - self._label_width
+        self._toggle_x = self._content_padding + self._label_width + self._row_gap
+        self._toggle_width = self._content_width - self._label_width - self._row_gap
+        self._fields_header_y = self._fields_inner_padding
+        self._fields_row_start_y = (
+            self._fields_header_y + self._field_height + self._row_gap
+        )
+
+        theme = config.get("theme")
+        if not isinstance(theme, dict):
+            raise ValueError("Missing or invalid controls_panel.theme in config.")
+        theme_path = "/tmp/symulator_controls_theme.json"
+        with open(theme_path, "w", encoding="utf-8") as handle:
+            json.dump(self._build_theme(theme), handle)
+
+        self.ui_manager = pygame_gui.UIManager(screen_size, theme_path)
         self.ui_window = pygame_gui.elements.UIWindow(
             rect=pygame.Rect(
                 self._window_x,
@@ -40,49 +62,82 @@ class WorldControlsPanel:
             manager=self.ui_manager,
             window_display_title=self._title,
         )
-        self.ui_status = pygame_gui.elements.UILabel(
+        self.ui_obstacles_label = pygame_gui.elements.UILabel(
             relative_rect=pygame.Rect(
-                self._padding_x,
-                self._status_y,
-                self._content_width,
-                self._status_height,
+                self._content_padding,
+                self._top_y,
+                self._label_width,
+                self._row_height,
             ),
-            text="Obstacles: ON",
+            text="Obstacles",
             manager=self.ui_manager,
             container=self.ui_window,
         )
         self.ui_toggle_obstacles = pygame_gui.elements.UIButton(
             relative_rect=pygame.Rect(
-                self._padding_x,
-                self._toggle_y,
-                self._content_width,
-                self._toggle_height,
+                self._toggle_x,
+                self._top_y,
+                self._toggle_width,
+                self._row_height,
             ),
-            text="Toggle Obstacles",
+            text="",
             manager=self.ui_manager,
             container=self.ui_window,
         )
-        self.ui_selected_header = pygame_gui.elements.UILabel(
+        self.ui_selected_label = pygame_gui.elements.UILabel(
             relative_rect=pygame.Rect(
-                self._padding_x,
-                self._selected_header_y,
+                self._content_padding,
+                self._selection_y,
                 self._content_width,
-                self._field_height,
+                self._row_height,
             ),
-            text="Selected Object",
+            text="[SELECT OBJECT TO VIEW]",
             manager=self.ui_manager,
             container=self.ui_window,
         )
-        self.ui_selected_id = pygame_gui.elements.UILabel(
+
+        self.ui_fields_panel = pygame_gui.elements.UIPanel(
             relative_rect=pygame.Rect(
-                self._padding_x,
-                self._selected_id_y,
+                self._content_padding,
+                self._fields_panel_y,
                 self._content_width,
-                self._field_height,
+                self._fields_panel_height,
             ),
-            text="id: -",
             manager=self.ui_manager,
             container=self.ui_window,
+        )
+        self.ui_fields_header_name = pygame_gui.elements.UILabel(
+            relative_rect=pygame.Rect(
+                self._fields_inner_padding,
+                self._fields_header_y,
+                self._label_width,
+                self._field_height,
+            ),
+            text="Property",
+            manager=self.ui_manager,
+            container=self.ui_fields_panel,
+        )
+        self.ui_fields_header_value = pygame_gui.elements.UILabel(
+            relative_rect=pygame.Rect(
+                self._fields_inner_padding + self._label_width,
+                self._fields_header_y,
+                self._entry_width,
+                self._field_height,
+            ),
+            text="Value",
+            manager=self.ui_manager,
+            container=self.ui_fields_panel,
+        )
+        self.ui_fields_empty = pygame_gui.elements.UILabel(
+            relative_rect=pygame.Rect(
+                self._fields_inner_padding,
+                self._fields_row_start_y,
+                self._panel_content_width,
+                self._field_height,
+            ),
+            text="[NO MODIFIABLE PROPERTIES]",
+            manager=self.ui_manager,
+            container=self.ui_fields_panel,
         )
 
         self._selected: IInspectable | None = None
@@ -90,6 +145,9 @@ class WorldControlsPanel:
         self._focused_entry: pygame_gui.elements.UITextEntryLine | None = None
         self._field_labels: list[pygame_gui.elements.UILabel] = []
         self._field_entries: dict[str, pygame_gui.elements.UITextEntryLine] = {}
+
+        self._refresh_obstacles_ui()
+        self._refresh_selected_ui(force=True)
 
     @property
     def obstacles_enabled(self) -> bool:
@@ -110,8 +168,7 @@ class WorldControlsPanel:
         if event.type == pygame_gui.UI_BUTTON_PRESSED:
             if event.ui_element == self.ui_toggle_obstacles:
                 self._obstacles_enabled = not self._obstacles_enabled
-                state = "ON" if self._obstacles_enabled else "OFF"
-                self.ui_status.set_text(f"Obstacles: {state}")
+                self._refresh_obstacles_ui()
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             clicked_entry = self._entry_at_pos(event.pos)
             if clicked_entry is not self._focused_entry:
@@ -129,6 +186,15 @@ class WorldControlsPanel:
 
     def draw(self, surface: pygame.Surface) -> None:
         self.ui_manager.draw_ui(surface)
+        self._draw_separator(surface)
+
+    def _draw_separator(self, surface: pygame.Surface) -> None:
+        label_rect = self.ui_obstacles_label.get_abs_rect()
+        toggle_rect = self.ui_toggle_obstacles.get_abs_rect()
+        line_left = label_rect.left
+        line_right = toggle_rect.right
+        line_y = max(label_rect.bottom, toggle_rect.bottom) + self._row_gap
+        pygame.draw.line(surface, (0, 0, 0), (line_left, line_y), (line_right, line_y), 1)
 
     def _rebuild_fields(self) -> None:
         for label in self._field_labels:
@@ -139,43 +205,54 @@ class WorldControlsPanel:
         self._field_entries = {}
 
         if self._selected is None:
+            self.ui_fields_header_name.hide()
+            self.ui_fields_header_value.hide()
+            self.ui_fields_empty.hide()
             return
 
-        y = self._row_start_y
-        for field_name in self._selected.get_numeric_fields().keys():
+        y = self._fields_row_start_y
+        fields = self._selected.get_numeric_fields()
+        for field_name in fields.keys():
             label = pygame_gui.elements.UILabel(
                 relative_rect=pygame.Rect(
-                    self._padding_x,
+                    self._fields_inner_padding,
                     y,
                     self._label_width,
                     self._field_height,
                 ),
                 text=f"{self._field_label(field_name)}:",
                 manager=self.ui_manager,
-                container=self.ui_window,
+                container=self.ui_fields_panel,
             )
             entry = pygame_gui.elements.UITextEntryLine(
                 relative_rect=pygame.Rect(
-                    self._padding_x + self._label_width,
+                    self._fields_inner_padding + self._label_width,
                     y,
                     self._entry_width,
                     self._field_height,
                 ),
                 manager=self.ui_manager,
-                container=self.ui_window,
+                container=self.ui_fields_panel,
             )
             self._field_labels.append(label)
             self._field_entries[field_name] = entry
             y += self._row_height
 
+        self.ui_fields_header_name.show()
+        self.ui_fields_header_value.show()
+        if fields:
+            self.ui_fields_empty.hide()
+        else:
+            self.ui_fields_empty.show()
+
     def _refresh_selected_ui(self, force: bool) -> None:
         if self._selected is None:
-            self.ui_selected_id.set_text("id: -")
+            self.ui_selected_label.set_text("[SELECT OBJECT TO VIEW]")
             for entry in self._field_entries.values():
                 self._set_entry_text(entry, "", force)
             return
 
-        self.ui_selected_id.set_text(self._selected.get_display_name())
+        self.ui_selected_label.set_text(f"[SELECTED: {self._selected.get_display_name()}]")
         fields = self._selected.get_numeric_fields()
         for field_name, value in fields.items():
             entry = self._field_entries.get(field_name)
@@ -226,6 +303,12 @@ class WorldControlsPanel:
         if entry.get_text() != text:
             entry.set_text(text)
 
+    def _refresh_obstacles_ui(self) -> None:
+        if self._obstacles_enabled:
+            self.ui_toggle_obstacles.set_text("Hide")
+        else:
+            self.ui_toggle_obstacles.set_text("Show")
+
     @staticmethod
     def _field_label(field_name: str) -> str:
         return field_name.replace("_", " ").title()
@@ -236,3 +319,68 @@ class WorldControlsPanel:
             return float(text.strip())
         except (TypeError, ValueError):
             return None
+
+    @staticmethod
+    def _build_theme(theme: dict[str, object]) -> dict[str, object]:
+        background = str(theme.get("background", "#FFFFFF"))
+        text = str(theme.get("text", "#000000"))
+        border = str(theme.get("border", "#000000"))
+        hover = str(theme.get("hover", "#F2F2F2"))
+        active = str(theme.get("active", "#EAEAEA"))
+
+        return {
+            "defaults": {
+                "colours": {
+                    "normal_bg": background,
+                    "dark_bg": background,
+                    "hovered_bg": hover,
+                    "active_bg": active,
+                    "selected_bg": background,
+                    "normal_border": border,
+                    "hovered_border": border,
+                    "active_border": border,
+                    "selected_border": border,
+                    "normal_text": text,
+                    "selected_text": text,
+                    "text_shadow": background,
+                }
+            },
+            "window": {
+                "colours": {
+                    "normal_bg": background,
+                    "dark_bg": background,
+                    "normal_border": border,
+                    "normal_text": text,
+                }
+            },
+            "panel": {
+                "colours": {
+                    "normal_bg": background,
+                    "dark_bg": background,
+                    "normal_border": border,
+                }
+            },
+            "label": {"colours": {"normal_text": text, "dark_bg": background}},
+            "button": {
+                "colours": {
+                    "normal_bg": background,
+                    "hovered_bg": hover,
+                    "active_bg": active,
+                    "normal_text": text,
+                    "normal_border": border,
+                    "hovered_border": border,
+                    "active_border": border,
+                }
+            },
+            "text_entry_line": {
+                "colours": {
+                    "normal_bg": background,
+                    "dark_bg": background,
+                    "selected_bg": background,
+                    "normal_text": text,
+                    "selected_text": text,
+                    "normal_border": border,
+                    "selected_border": border,
+                }
+            },
+        }
