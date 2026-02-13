@@ -3,12 +3,18 @@ import pygame
 from pygame import Surface
 
 from core.robot import Robot
-from view.drawable import Drawable
 from view.collidable import ICollidable
+from view.drawable import Drawable
+from view.inspectable import IInspectable
 
 
-class RobotView(Drawable, ICollidable):
-    def __init__(self, robot: Robot, position: tuple[int, int] = (0, 0), heading: float = 0.0  ) -> None:
+class RobotView(Drawable, ICollidable, IInspectable):
+    def __init__(
+        self,
+        robot: Robot,
+        position: tuple[int, int] = (0, 0),
+        heading: float = 0.0,
+    ) -> None:
         self.robot = robot
 
         self.x, self.y = position
@@ -62,39 +68,41 @@ class RobotView(Drawable, ICollidable):
             vertices.append((x, y))
         return [vertices]
 
-    def contains_point(self, point: tuple[float, float]) -> bool:
-        for polygon in self.get_polygons():
-            if self._point_in_polygon(point, polygon):
-                return True
-        return False
+    def get_inspectable_id(self) -> str:
+        return f"robot:{self.robot.robot_id}"
 
-    def get_robot_info(self) -> dict[str, str]:
+    def get_display_name(self) -> str:
+        return f"Robot {self.robot.robot_id}"
+
+    def get_numeric_fields(self) -> dict[str, float]:
         left = self._get_motor_input("left_motor")
         right = self._get_motor_input("right_motor")
         return {
-            "id": str(self.robot.robot_id),
-            "pos": f"({self.x:.1f}, {self.y:.1f})",
-            "heading": f"{self.heading:.1f} deg",
-            "motors": f"L={left:.2f} R={right:.2f}",
+            "x": self.x,
+            "y": self.y,
+            "heading": self.heading,
+            "left_motor": left,
+            "right_motor": right,
         }
 
-    @staticmethod
-    def _point_in_polygon(
-        point: tuple[float, float],
-        polygon: list[tuple[float, float]],
-    ) -> bool:
-        if len(polygon) < 3:
-            return False
-        px, py = point
-        inside = False
-        j = len(polygon) - 1
-        for i in range(len(polygon)):
-            xi, yi = polygon[i]
-            xj, yj = polygon[j]
-            intersects = (yi > py) != (yj > py)
-            if intersects:
-                x_at_y = (xj - xi) * (py - yi) / (yj - yi) + xi
-                if px < x_at_y:
-                    inside = not inside
-            j = i
-        return inside
+    def set_numeric_field(self, name: str, value: float) -> None:
+        if name == "x":
+            self.x = value
+            return
+        if name == "y":
+            self.y = value
+            return
+        if name == "heading":
+            self.heading = value
+            return
+        if name == "left_motor":
+            self._set_motor_input("left_motor", max(-1.0, min(1.0, value)))
+            return
+        if name == "right_motor":
+            self._set_motor_input("right_motor", max(-1.0, min(1.0, value)))
+            return
+
+    def _set_motor_input(self, name: str, value: float) -> None:
+        for actuator in self.robot.actuators:
+            if actuator.name == name:
+                actuator.set_input(value)

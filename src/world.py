@@ -2,7 +2,9 @@ import pygame
 import yaml
 
 from view.camera import Camera
+from view.collidable import ICollidable
 from view.collision_system import CollisionSystem
+from view.inspectable import IInspectable
 from view.obstacle_view import ObstacleView
 from view.robot_view import RobotView
 from view.world_controls_panel import WorldControlsPanel
@@ -35,6 +37,7 @@ class World:
         self.controls_panel = WorldControlsPanel(self.size)
 
         self.views: list[RobotView] = []
+        self.selectables: list[ICollidable] = []
         self.obstacles: list[ObstacleView] = []
         self.running = False
         self.camera = Camera(self.world_size, self.size)
@@ -43,6 +46,7 @@ class World:
 
     def add_robot(self, view: RobotView) -> None:
         self.views.append(view)
+        self.selectables.append(view)
 
     def add_obstacle(self, obstacle: ObstacleView) -> None:
         self.obstacles.append(obstacle)
@@ -83,8 +87,11 @@ class World:
                     if event.button == 1:
                         if not self.controls_panel.is_mouse_over(event.pos):
                             world_pos = self._screen_to_world(event.pos)
-                            picked = self._pick_robot(world_pos)
-                            self.controls_panel.set_selected_robot(picked)
+                            picked = self._pick_selectable(world_pos)
+                            inspectable: IInspectable | None = None
+                            if isinstance(picked, IInspectable):
+                                inspectable = picked
+                            self.controls_panel.set_selected_object(inspectable)
                             if picked is None:
                                 self._panning = True
                                 self._last_mouse_pos = event.pos
@@ -139,7 +146,7 @@ class World:
             if manual_control:
                 self._set_motor_inputs(view, left, right)
                 continue
-            override = self.controls_panel.get_motor_override(view.robot.robot_id)
+            override = self.controls_panel.get_motor_override(view.get_inspectable_id())
             if override is not None:
                 self._set_motor_inputs(view, override[0], override[1])
             else:
@@ -181,8 +188,8 @@ class World:
         wy = view_rect.top + (y_ratio * view_rect.height)
         return wx, wy
 
-    def _pick_robot(self, world_pos: tuple[float, float]) -> RobotView | None:
-        for view in reversed(self.views):
-            if view.contains_point(world_pos):
-                return view
+    def _pick_selectable(self, world_pos: tuple[float, float]) -> ICollidable | None:
+        for obj in reversed(self.selectables):
+            if obj.contains_point(world_pos):
+                return obj
         return None
