@@ -3,7 +3,7 @@ from pygame import Surface
 
 from view.collidable import ICollidable
 from view.drawable import Drawable
-from view.inspectable import IInspectable
+from view.inspectable import IInspectable, InspectableAction
 
 
 class ObstacleView(Drawable, ICollidable, IInspectable):
@@ -38,6 +38,9 @@ class ObstacleView(Drawable, ICollidable, IInspectable):
             return
         if name == "y":
             self.y = value
+
+    def get_actions(self) -> list[InspectableAction]:
+        return []
 
     @property
     def x(self) -> float:

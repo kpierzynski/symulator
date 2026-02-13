@@ -2,7 +2,7 @@ import pygame
 import pygame_gui
 
 from view.icontrols import IControls
-from view.inspectable import IInspectable
+from view.inspectable import IInspectable, InspectableAction
 
 
 class ObjectControls(IControls):
@@ -33,10 +33,6 @@ class ObjectControls(IControls):
         self._fields_panel_y = self._selection_y + self._row_height + self._row_gap
         self._fields_panel_height = (
             self._window_height - self._fields_panel_y - self._content_padding
-        )
-        self._fields_header_y = self._fields_inner_padding
-        self._fields_row_start_y = (
-            self._fields_header_y + self._field_height + self._row_gap
         )
 
         theme = config.get("theme")
@@ -76,56 +72,34 @@ class ObjectControls(IControls):
             manager=self.ui_manager,
             container=self.ui_window,
         )
-        self.ui_fields_header_name = pygame_gui.elements.UILabel(
-            relative_rect=pygame.Rect(
-                self._fields_inner_padding,
-                self._fields_header_y,
-                self._label_width,
-                self._field_height,
-            ),
-            text="Property",
-            manager=self.ui_manager,
-            container=self.ui_fields_panel,
-        )
-        self.ui_fields_header_value = pygame_gui.elements.UILabel(
-            relative_rect=pygame.Rect(
-                self._fields_inner_padding + self._label_width,
-                self._fields_header_y,
-                self._entry_width,
-                self._field_height,
-            ),
-            text="Value",
-            manager=self.ui_manager,
-            container=self.ui_fields_panel,
-        )
-        self.ui_fields_empty = pygame_gui.elements.UILabel(
-            relative_rect=pygame.Rect(
-                self._fields_inner_padding,
-                self._fields_row_start_y,
-                self._panel_content_width,
-                self._field_height,
-            ),
-            text="[NO MODIFIABLE PROPERTIES]",
-            manager=self.ui_manager,
-            container=self.ui_fields_panel,
-        )
 
         self._selected: IInspectable | None = None
         self._focused_entry: pygame_gui.elements.UITextEntryLine | None = None
         self._field_labels: list[pygame_gui.elements.UILabel] = []
         self._field_entries: dict[str, pygame_gui.elements.UITextEntryLine] = {}
+        self._action_buttons: list[pygame_gui.elements.UIButton] = []
+        self._action_by_button_id: dict[int, InspectableAction] = {}
+        self._dynamic_labels: list[pygame_gui.elements.UILabel] = []
         self._refresh_selected_ui(force=True)
 
     def set_selected_object(self, obj: IInspectable | None) -> None:
         self._commit_focused_entry()
         self._selected = obj
         self._focused_entry = None
-        self._rebuild_fields()
+        self._rebuild_content()
         self._refresh_selected_ui(force=True)
 
     def process_event(self, event: pygame.event.Event) -> None:
         self.ui_manager.process_events(event)
-        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+        if event.type == pygame_gui.UI_BUTTON_PRESSED:
+            action = self._action_by_button_id.get(id(event.ui_element))
+            if action is not None:
+                self._commit_focused_entry()
+                action.execute()
+                self._rebuild_content()
+                self._refresh_selected_ui(force=True)
+                return
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             clicked_entry = self._entry_at_pos(event.pos)
             if clicked_entry is not self._focused_entry:
                 self._commit_focused_entry()
@@ -146,54 +120,127 @@ class ObjectControls(IControls):
     def is_mouse_over(self, pos: tuple[int, int]) -> bool:
         return self.ui_window.get_abs_rect().collidepoint(pos)
 
-    def _rebuild_fields(self) -> None:
+    def _rebuild_content(self) -> None:
+        for label in self._dynamic_labels:
+            label.kill()
         for label in self._field_labels:
             label.kill()
         for entry in self._field_entries.values():
             entry.kill()
+        for button in self._action_buttons:
+            button.kill()
+
+        self._dynamic_labels = []
         self._field_labels = []
         self._field_entries = {}
+        self._action_buttons = []
+        self._action_by_button_id = {}
 
         if self._selected is None:
-            self.ui_fields_header_name.hide()
-            self.ui_fields_header_value.hide()
-            self.ui_fields_empty.hide()
             return
 
-        y = self._fields_row_start_y
+        y = self._fields_inner_padding
+
+        actions = self._selected.get_actions()
+        if actions:
+            actions_label = pygame_gui.elements.UILabel(
+                relative_rect=pygame.Rect(
+                    self._fields_inner_padding,
+                    y,
+                    self._panel_content_width,
+                    self._field_height,
+                ),
+                text="Actions",
+                manager=self.ui_manager,
+                container=self.ui_fields_panel,
+            )
+            self._dynamic_labels.append(actions_label)
+            y += self._row_height
+
+            for action in actions:
+                button = pygame_gui.elements.UIButton(
+                    relative_rect=pygame.Rect(
+                        self._fields_inner_padding,
+                        y,
+                        self._panel_content_width,
+                        self._row_height,
+                    ),
+                    text=action.label,
+                    manager=self.ui_manager,
+                    container=self.ui_fields_panel,
+                )
+                self._action_buttons.append(button)
+                self._action_by_button_id[id(button)] = action
+                y += self._row_height + self._row_gap
+
+            y += self._row_gap
+
         fields = self._selected.get_numeric_fields()
-        for field_name in fields.keys():
-            label = pygame_gui.elements.UILabel(
+        if fields:
+            header_property = pygame_gui.elements.UILabel(
                 relative_rect=pygame.Rect(
                     self._fields_inner_padding,
                     y,
                     self._label_width,
                     self._field_height,
                 ),
-                text=f"{self._field_label(field_name)}:",
+                text="Property",
                 manager=self.ui_manager,
                 container=self.ui_fields_panel,
             )
-            entry = pygame_gui.elements.UITextEntryLine(
+            header_value = pygame_gui.elements.UILabel(
                 relative_rect=pygame.Rect(
                     self._fields_inner_padding + self._label_width,
                     y,
                     self._entry_width,
                     self._field_height,
                 ),
+                text="Value",
                 manager=self.ui_manager,
                 container=self.ui_fields_panel,
             )
-            self._field_labels.append(label)
-            self._field_entries[field_name] = entry
+            self._dynamic_labels.append(header_property)
+            self._dynamic_labels.append(header_value)
             y += self._row_height
 
-        self.ui_fields_header_name.show()
-        self.ui_fields_header_value.show()
-        if fields:
-            self.ui_fields_empty.hide()
+            for field_name in fields.keys():
+                label = pygame_gui.elements.UILabel(
+                    relative_rect=pygame.Rect(
+                        self._fields_inner_padding,
+                        y,
+                        self._label_width,
+                        self._field_height,
+                    ),
+                    text=f"{self._field_label(field_name)}:",
+                    manager=self.ui_manager,
+                    container=self.ui_fields_panel,
+                )
+                entry = pygame_gui.elements.UITextEntryLine(
+                    relative_rect=pygame.Rect(
+                        self._fields_inner_padding + self._label_width,
+                        y,
+                        self._entry_width,
+                        self._field_height,
+                    ),
+                    manager=self.ui_manager,
+                    container=self.ui_fields_panel,
+                )
+                self._field_labels.append(label)
+                self._field_entries[field_name] = entry
+                y += self._row_height
         else:
-            self.ui_fields_empty.show()
+            empty_label = pygame_gui.elements.UILabel(
+                relative_rect=pygame.Rect(
+                    self._fields_inner_padding,
+                    y,
+                    self._panel_content_width,
+                    self._field_height,
+                ),
+                text="[NO MODIFIABLE PROPERTIES]",
+                manager=self.ui_manager,
+                container=self.ui_fields_panel,
+            )
+            self._dynamic_labels.append(empty_label)
 
     def _refresh_selected_ui(self, force: bool) -> None:
         if self._selected is None:

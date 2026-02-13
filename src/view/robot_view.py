@@ -1,19 +1,21 @@
 import math
+import random
+
 import pygame
 from pygame import Surface
 
 from core.robot import Robot
 from view.collidable import ICollidable
 from view.drawable import Drawable
-from view.inspectable import IInspectable
+from view.inspectable import IInspectable, InspectableAction
 
 
 class RobotView(Drawable, ICollidable, IInspectable):
     def __init__(
-        self,
-        robot: Robot,
-        position: tuple[int, int] = (0, 0),
-        heading: float = 0.0,
+            self,
+            robot: Robot,
+            position: tuple[int, int] = (0, 0),
+            heading: float = 0.0,
     ) -> None:
         self.robot = robot
 
@@ -102,7 +104,29 @@ class RobotView(Drawable, ICollidable, IInspectable):
             self._set_motor_input("right_motor", max(-1.0, min(1.0, value)))
             return
 
+    def get_actions(self) -> list[InspectableAction]:
+        return [
+            InspectableAction(
+                action_id="stop_motors",
+                label="Stop motors",
+                callback=self._stop_motors,
+            ),
+            InspectableAction(
+                action_id="start_motors",
+                label="Start motors",
+                callback=self._start_motors
+            )
+        ]
+
     def _set_motor_input(self, name: str, value: float) -> None:
         for actuator in self.robot.actuators:
             if actuator.name == name:
                 actuator.set_input(value)
+
+    def _start_motors(self) -> None:
+        self._set_motor_input("left_motor", random.uniform(-1.0, 1.0))
+        self._set_motor_input("right_motor", random.uniform(-1.0, 1.0))
+
+    def _stop_motors(self) -> None:
+        self._set_motor_input("left_motor", 0.0)
+        self._set_motor_input("right_motor", 0.0)
