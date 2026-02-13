@@ -5,6 +5,7 @@ from view.camera import Camera
 from view.collision_system import CollisionSystem
 from view.obstacle_view import ObstacleView
 from view.robot_view import RobotView
+from view.world_controls_panel import WorldControlsPanel
 
 
 class World:
@@ -31,6 +32,7 @@ class World:
         self.screen = pygame.display.set_mode(self.size)
         self.clock = pygame.time.Clock()
         self.world_surface = pygame.Surface(self.world_size)
+        self.controls_panel = WorldControlsPanel(self.size)
 
         self.views: list[RobotView] = []
         self.obstacles: list[ObstacleView] = []
@@ -55,8 +57,9 @@ class World:
 
     def draw(self) -> None:
         self.world_surface.fill(self.background_color)
-        for obstacle in self.obstacles:
-            obstacle.draw(self.world_surface)
+        if self.controls_panel.obstacles_enabled:
+            for obstacle in self.obstacles:
+                obstacle.draw(self.world_surface)
         for view in self.views:
             view.draw(self.world_surface)
 
@@ -66,6 +69,7 @@ class World:
         if self.camera.zoom != 1.0:
             frame = pygame.transform.smoothscale(frame, self.size)
         self.screen.blit(frame, (0, 0))
+        self.controls_panel.draw(self.screen)
         pygame.display.flip()
 
     def run(self) -> None:
@@ -74,10 +78,19 @@ class World:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     self.running = False
-                elif event.type == pygame.MOUSEBUTTONDOWN:
+                self.controls_panel.process_event(event)
+                if event.type == pygame.MOUSEBUTTONDOWN:
                     if event.button == 1:
-                        self._panning = True
-                        self._last_mouse_pos = event.pos
+                        if not self.controls_panel.is_mouse_over(event.pos):
+                            world_pos = self._screen_to_world(event.pos)
+                            picked = self._pick_robot(world_pos)
+                            self.controls_panel.set_selected_robot(picked)
+                            if picked is None:
+                                self._panning = True
+                                self._last_mouse_pos = event.pos
+                            else:
+                                self._panning = False
+                                self._last_mouse_pos = None
                 elif event.type == pygame.MOUSEBUTTONUP:
                     if event.button == 1:
                         self._panning = False
@@ -96,6 +109,7 @@ class World:
 
             dt = self.clock.tick(self.fps) / 1000.0
             self.update(dt)
+            self.controls_panel.update(dt)
             self.draw()
 
         pygame.quit()
@@ -117,16 +131,19 @@ class World:
         turn_scale = 0.5
         left = forward - (turn * turn_scale)
         right = forward + (turn * turn_scale)
-
         left = max(-1.0, min(1.0, left))
         right = max(-1.0, min(1.0, right))
+        manual_control = left != 0.0 or right != 0.0
 
         for view in self.views:
-            for actuator in view.robot.actuators:
-                if actuator.name == "left_motor":
-                    actuator.set_input(left)
-                elif actuator.name == "right_motor":
-                    actuator.set_input(right)
+            if manual_control:
+                self._set_motor_inputs(view, left, right)
+                continue
+            override = self.controls_panel.get_motor_override(view.robot.robot_id)
+            if override is not None:
+                self._set_motor_inputs(view, override[0], override[1])
+            else:
+                self._set_motor_inputs(view, 0.0, 0.0)
 
     def _collides_with_any(self, view: RobotView) -> bool:
         for other in self.views:
@@ -134,13 +151,38 @@ class World:
                 continue
             if CollisionSystem.is_colliding(view, other):
                 return True
-        for obstacle in self.obstacles:
-            if CollisionSystem.is_colliding(view, obstacle):
-                return True
+        if self.controls_panel.obstacles_enabled:
+            for obstacle in self.obstacles:
+                if CollisionSystem.is_colliding(view, obstacle):
+                    return True
         return False
+
+    @staticmethod
+    def _set_motor_inputs(view: RobotView, left: float, right: float) -> None:
+        for actuator in view.robot.actuators:
+            if actuator.name == "left_motor":
+                actuator.set_input(left)
+            elif actuator.name == "right_motor":
+                actuator.set_input(right)
 
     @staticmethod
     def _load_config(config_path: str) -> dict[str, str | float | dict | list]:
         with open(config_path, "r", encoding="utf-8") as handle:
             config = yaml.safe_load(handle) or {}
         return config
+
+    def _screen_to_world(self, pos: tuple[int, int]) -> tuple[float, float]:
+        view_rect = self.camera.get_view_rect()
+        view_rect.clamp_ip(self.world_surface.get_rect())
+        sx, sy = pos
+        x_ratio = sx / self.size[0]
+        y_ratio = sy / self.size[1]
+        wx = view_rect.left + (x_ratio * view_rect.width)
+        wy = view_rect.top + (y_ratio * view_rect.height)
+        return wx, wy
+
+    def _pick_robot(self, world_pos: tuple[float, float]) -> RobotView | None:
+        for view in reversed(self.views):
+            if view.contains_point(world_pos):
+                return view
+        return None
