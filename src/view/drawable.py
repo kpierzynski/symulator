@@ -5,7 +5,7 @@ from pygame import Surface
 
 class Drawable(ABC):
     @abstractmethod
-    def update_draw(self, dt: float) -> None:
+    def update_draw(self, dt: float, world: object | None = None) -> None:
         raise NotImplementedError
 
     @abstractmethod

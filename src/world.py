@@ -58,7 +58,7 @@ class World:
     def update(self, dt: float) -> None:
         for view in self.views:
             prev_pose = (view.x, view.y, view.heading)
-            view.update_draw(dt)
+            view.update_draw(dt, self)
             if self._collides_with_any(view):
                 view.x, view.y, view.heading = prev_pose
 

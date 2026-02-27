@@ -14,8 +14,9 @@ class ObstacleView(Drawable, ICollidable, IInspectable):
         self.obstacle_id = obstacle_id
         self.points = normalized_points
 
-    def update_draw(self, dt: float) -> None:
-        pass
+    def update_draw(self, dt: float, world: object | None = None) -> None:
+        _ = dt
+        _ = world
 
     def draw(self, surface: Surface) -> None:
         pygame.draw.lines(surface, (255, 255, 255), True, self.points, 1)

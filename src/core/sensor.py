@@ -1,12 +1,6 @@
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
 
 from core.publisher import Publisher
-
-
-@dataclass(frozen=True)
-class SensorData[T]:
-    value: T
 
 
 class Sensor(ABC, Publisher):
@@ -14,8 +8,7 @@ class Sensor(ABC, Publisher):
         super().__init__()
 
         self.name = name
-        self._data: SensorData | None = None
 
     @abstractmethod
-    def update(self, dt: float) -> None:
-        pass
+    def update(self, dt: float, world, robot) -> None:
+        raise NotImplementedError

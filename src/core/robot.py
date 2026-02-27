@@ -18,8 +18,8 @@ class Robot(Subscriber):
         for sensor in self.sensors:
             sensor.subscribe(self)
 
-    def update(self, dt: float) -> None:
+    def update(self, dt: float, world) -> None:
         for sensor in self.sensors:
-            sensor.update(dt)
+            sensor.update(dt, world, self)
         for actuator in self.actuators:
             actuator.update(dt)

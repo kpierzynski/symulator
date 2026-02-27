@@ -22,8 +22,8 @@ class RobotView(Drawable, ICollidable, IInspectable):
         self.x, self.y = position
         self.heading = heading
 
-    def update_draw(self, dt: float) -> None:
-        self.robot.update(dt)
+    def update_draw(self, dt: float, world) -> None:
+        self.robot.update(dt, world)
 
         left = self._get_motor_input("left_motor")
         right = self._get_motor_input("right_motor")
