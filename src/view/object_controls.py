@@ -8,7 +8,7 @@ from view.inspectable import IInspectable, InspectableAction
 class ObjectControls(IControls):
     def __init__(
         self,
-        screen_size: tuple[int, int],
+        ui_manager: pygame_gui.UIManager,
         config: dict[str, object],
         window_y: int,
     ):
@@ -35,11 +35,7 @@ class ObjectControls(IControls):
             self._window_height - self._fields_panel_y - self._content_padding
         )
 
-        theme = config.get("theme")
-        if not isinstance(theme, dict):
-            raise ValueError("Missing or invalid controls_panel.theme in config.")
-        theme_path = self.create_theme_file(theme, "/tmp/symulator_controls_theme_object.json")
-        self.ui_manager = pygame_gui.UIManager(screen_size, theme_path)
+        self.ui_manager = ui_manager
 
         self.ui_window = pygame_gui.elements.UIWindow(
             rect=pygame.Rect(
@@ -90,7 +86,6 @@ class ObjectControls(IControls):
         self._refresh_selected_ui(force=True)
 
     def process_event(self, event: pygame.event.Event) -> None:
-        self.ui_manager.process_events(event)
         if event.type == pygame_gui.UI_BUTTON_PRESSED:
             action = self._action_by_button_id.get(id(event.ui_element))
             if action is not None:
@@ -111,11 +106,11 @@ class ObjectControls(IControls):
             self._refresh_selected_ui(force=True)
 
     def update(self, dt: float) -> None:
-        self.ui_manager.update(dt)
+        _ = dt
         self._refresh_selected_ui(force=False)
 
     def draw(self, surface: pygame.Surface) -> None:
-        self.ui_manager.draw_ui(surface)
+        _ = surface
 
     def is_mouse_over(self, pos: tuple[int, int]) -> bool:
         return self.ui_window.get_abs_rect().collidepoint(pos)

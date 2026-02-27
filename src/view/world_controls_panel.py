@@ -1,4 +1,5 @@
 import pygame
+import pygame_gui
 
 from view.icontrols import IControls
 from view.inspectable import IInspectable
@@ -12,9 +13,15 @@ class WorldControlsPanel(IControls):
         screen_size: tuple[int, int],
         config: dict[str, object],
     ):
-        self.main_controls = MainControls(screen_size, config)
+        theme = config.get("theme")
+        if not isinstance(theme, dict):
+            raise ValueError("Missing or invalid controls_panel.theme in config.")
+        theme_path = self.create_theme_file(theme, "/tmp/symulator_controls_theme.json")
+        self.ui_manager = pygame_gui.UIManager(screen_size, theme_path)
+
+        self.main_controls = MainControls(self.ui_manager, config)
         object_window_y = self.main_controls.window_bottom + int(config["row_gap"])
-        self.object_controls = ObjectControls(screen_size, config, object_window_y)
+        self.object_controls = ObjectControls(self.ui_manager, config, object_window_y)
 
     @property
     def obstacles_enabled(self) -> bool:
@@ -24,16 +31,17 @@ class WorldControlsPanel(IControls):
         self.object_controls.set_selected_object(obj)
 
     def process_event(self, event: pygame.event.Event) -> None:
+        self.ui_manager.process_events(event)
         self.main_controls.process_event(event)
         self.object_controls.process_event(event)
 
     def update(self, dt: float) -> None:
+        self.ui_manager.update(dt)
         self.main_controls.update(dt)
         self.object_controls.update(dt)
 
     def draw(self, surface: pygame.Surface) -> None:
-        self.main_controls.draw(surface)
-        self.object_controls.draw(surface)
+        self.ui_manager.draw_ui(surface)
 
     def is_mouse_over(self, pos: tuple[int, int]) -> bool:
         return self.main_controls.is_mouse_over(pos) or self.object_controls.is_mouse_over(pos)

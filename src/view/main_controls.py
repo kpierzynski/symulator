@@ -5,7 +5,7 @@ from view.icontrols import IControls
 
 
 class MainControls(IControls):
-    def __init__(self, screen_size: tuple[int, int], config: dict[str, object]):
+    def __init__(self, ui_manager: pygame_gui.UIManager, config: dict[str, object]):
         self._window_x = int(config["padding_x"])
         self._window_y = int(config["padding_y"])
         self._window_width = int(config["width"])
@@ -19,11 +19,7 @@ class MainControls(IControls):
         self._toggle_x = self._content_padding + self._label_width + self._row_gap
         self._toggle_width = self._content_width - self._label_width - self._row_gap
 
-        theme = config.get("theme")
-        if not isinstance(theme, dict):
-            raise ValueError("Missing or invalid controls_panel.theme in config.")
-        theme_path = self.create_theme_file(theme, "/tmp/symulator_controls_theme_main.json")
-        self.ui_manager = pygame_gui.UIManager(screen_size, theme_path)
+        self.ui_manager = ui_manager
 
         self.ui_window = pygame_gui.elements.UIWindow(
             rect=pygame.Rect(
@@ -70,17 +66,16 @@ class MainControls(IControls):
         return self._window_y + self._window_height
 
     def process_event(self, event: pygame.event.Event) -> None:
-        self.ui_manager.process_events(event)
         if event.type == pygame_gui.UI_BUTTON_PRESSED:
             if event.ui_element == self.ui_toggle_obstacles:
                 self._obstacles_enabled = not self._obstacles_enabled
                 self._refresh_obstacles_ui()
 
     def update(self, dt: float) -> None:
-        self.ui_manager.update(dt)
+        _ = dt
 
     def draw(self, surface: pygame.Surface) -> None:
-        self.ui_manager.draw_ui(surface)
+        _ = surface
 
     def is_mouse_over(self, pos: tuple[int, int]) -> bool:
         return self.ui_window.get_abs_rect().collidepoint(pos)
