@@ -45,3 +45,6 @@ class WorldControlsPanel(IControls):
 
     def is_mouse_over(self, pos: tuple[int, int]) -> bool:
         return self.main_controls.is_mouse_over(pos) or self.object_controls.is_mouse_over(pos)
+
+    def set_window_size(self, size: tuple[int, int]) -> None:
+        self.ui_manager.set_window_resolution(size)

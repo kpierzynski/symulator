@@ -1,5 +1,6 @@
 from pygame import Rect
 
+
 class Camera:
     def __init__(
         self,
@@ -14,8 +15,10 @@ class Camera:
         self.x = self.screen_width / 2
         self.y = self.screen_height / 2
 
-        self.min_zoom = 0.2
-        self.max_zoom = 5.0
+        self._base_min_zoom = 0.2
+        self._base_max_zoom = 5.0
+        self.min_zoom = self._base_min_zoom
+        self.max_zoom = self._base_max_zoom
         self._update_zoom_limits()
         self._clamp()
 
@@ -26,6 +29,14 @@ class Camera:
 
     def zoom_by(self, factor: float) -> None:
         self.zoom *= factor
+        self._update_zoom_limits()
+        self.zoom = max(self.min_zoom, min(self.max_zoom, self.zoom))
+        self._clamp()
+
+    def set_screen_size(self, screen_size: tuple[int, int]) -> None:
+        width, height = screen_size
+        self.screen_width = max(1, int(width))
+        self.screen_height = max(1, int(height))
         self._update_zoom_limits()
         self.zoom = max(self.min_zoom, min(self.max_zoom, self.zoom))
         self._clamp()
@@ -60,6 +71,8 @@ class Camera:
             self.y = max(min_y, min(max_y, self.y))
 
     def _update_zoom_limits(self) -> None:
+        self.min_zoom = self._base_min_zoom
+        self.max_zoom = self._base_max_zoom
         min_fit_x = self.screen_width / self.world_width
         min_fit_y = self.screen_height / self.world_height
         self.min_zoom = max(self.min_zoom, min_fit_x, min_fit_y)

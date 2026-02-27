@@ -31,7 +31,7 @@ class World:
         self.world_size = (world_width, world_height)
 
         pygame.init()
-        self.screen = pygame.display.set_mode(self.size)
+        self.screen = pygame.display.set_mode(self.size, pygame.RESIZABLE)
         self.clock = pygame.time.Clock()
         self.world_surface = pygame.Surface(self.world_size)
         controls_panel_cfg = config.get("controls_panel")
@@ -85,6 +85,12 @@ class World:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     self.running = False
+                elif event.type == pygame.VIDEORESIZE:
+                    self._resize_window(event.w, event.h)
+                    continue
+                elif event.type == pygame.WINDOWSIZECHANGED:
+                    self._resize_window(event.x, event.y)
+                    continue
                 self.controls_panel.process_event(event)
                 if event.type == pygame.MOUSEBUTTONDOWN:
                     if event.button == 1:
@@ -157,3 +163,14 @@ class World:
             if obj.contains_point(world_pos):
                 return obj
         return None
+
+    def _resize_window(self, width: int, height: int) -> None:
+        resized = (max(1, int(width)), max(1, int(height)))
+        if resized == self.size:
+            return
+        self.size = resized
+        current_surface = pygame.display.get_surface()
+        if current_surface is not None:
+            self.screen = current_surface
+        self.camera.set_screen_size(self.size)
+        self.controls_panel.set_window_size(self.size)
