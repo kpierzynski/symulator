@@ -5,9 +5,10 @@ import pygame
 from pygame import Surface
 
 from core.actuator import Actuator
+from view.drawable import Drawable
 
 
-class TowerLed(Actuator[int]):
+class TowerLed(Actuator[int], Drawable):
     AVAILABLE_COLORS = {
         0: (255, 0, 0),
         1: (0, 255, 0),
@@ -67,6 +68,10 @@ class TowerLed(Actuator[int]):
             x = start_x + index * (led_width + led_gap)
             rect = pygame.Rect(x, y, led_width, led_height)
             pygame.draw.rect(surface, color, rect)
+
+    def update_draw(self, dt: float, world: object | None = None) -> None:
+        _ = dt, world
+        return
 
     def update(self, dt: float) -> None:
 

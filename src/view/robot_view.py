@@ -11,7 +11,7 @@ from view.inspectable import IInspectable, InspectableAction
 
 
 class RobotView(Drawable, ICollidable, IInspectable):
-    ACTUATOR_LAYER_SIZE = 96
+    ACTUATOR_LAYER_SIZE = 400
 
     def __init__(
             self,
@@ -60,10 +60,13 @@ class RobotView(Drawable, ICollidable, IInspectable):
         pygame.draw.line(surface, color, center, (int(nose_x), int(nose_y)), 1)
 
         self._actuator_layer.fill((0, 0, 0, 0))
+        for sensor in self.robot.sensors:
+            if isinstance(sensor, Drawable):
+                sensor.draw(self._actuator_layer)
+
         for actuator in self.robot.actuators:
-            draw_fn = getattr(actuator, "draw", None)
-            if callable(draw_fn):
-                draw_fn(self._actuator_layer)
+            if isinstance(actuator, Drawable):
+                actuator.draw(self._actuator_layer)
 
         rotated_layer = pygame.transform.rotate(self._actuator_layer, -self.heading)
         rotated_rect = rotated_layer.get_rect(center=center)

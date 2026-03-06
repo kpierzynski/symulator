@@ -2,13 +2,18 @@ import pygame
 from pygame import Surface
 
 from core.actuator import Actuator
+from view.drawable import Drawable
 
 
-class Motor(Actuator[float]):
+class Motor(Actuator[float], Drawable):
     def __init__(self, name: str):
         super().__init__(name)
 
     def update(self, dt: float) -> None:
+        return
+
+    def update_draw(self, dt: float, world: object | None = None) -> None:
+        _ = dt, world
         return
 
     @staticmethod

@@ -1,6 +1,7 @@
 from core.robot import Robot
 from actuators.motor import Motor
 from actuators.tower_led import TowerLed
+from sensors.camera_sensor import CameraSensor
 from sensors.distance_sensor import DistanceSensor
 
 
@@ -9,13 +10,14 @@ class RobotFactory:
 
     @classmethod
     def create(cls):
-        sensor = DistanceSensor()
+        distance_sensor = DistanceSensor()
+        camera_sensor = CameraSensor(angle_deg=60.0, range_px=140.0)
         left_motor = Motor(name="left_motor")
         right_motor = Motor(name="right_motor")
         tower_led = TowerLed(name="tower_led")
         robot = Robot(
             robot_id=cls._next_id,
-            sensors=[sensor],
+            sensors=[distance_sensor, camera_sensor],
             actuators=[left_motor, right_motor, tower_led],
         )
 

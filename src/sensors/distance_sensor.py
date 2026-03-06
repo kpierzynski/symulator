@@ -1,12 +1,15 @@
 import math
 
+from pygame import Surface
+
 from core.publisher import Event
 from core.sensor import Sensor
+from view.drawable import Drawable
 
 Point = tuple[float, float]
 
 
-class DistanceSensor(Sensor):
+class DistanceSensor(Sensor, Drawable):
     def __init__(self, max_range: float = 1000.0):
         super().__init__("DistanceSensor")
         self._max_range = max_range
@@ -21,6 +24,14 @@ class DistanceSensor(Sensor):
         distance = self._distance_to_closest_obstacle(world, robot)
         self._last_distance = distance
         self.publish(Event[float](distance))
+
+    def update_draw(self, dt: float, world: object | None = None) -> None:
+        _ = dt, world
+        return
+
+    def draw(self, surface: Surface) -> None:
+        _ = surface
+        return
 
     def _distance_to_closest_obstacle(self, world, robot) -> float:
         robot_view = self._find_robot_view(world, robot)
