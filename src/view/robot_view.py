@@ -11,6 +11,8 @@ from view.inspectable import IInspectable, InspectableAction
 
 
 class RobotView(Drawable, ICollidable, IInspectable):
+    ACTUATOR_LAYER_SIZE = 96
+
     def __init__(
             self,
             robot: Robot,
@@ -21,8 +23,12 @@ class RobotView(Drawable, ICollidable, IInspectable):
 
         self.x, self.y = position
         self.heading = heading
+        self._actuator_layer = pygame.Surface(
+            (self.ACTUATOR_LAYER_SIZE, self.ACTUATOR_LAYER_SIZE),
+            pygame.SRCALPHA,
+        )
 
-    def update_draw(self, dt: float, world) -> None:
+    def update_draw(self, dt: float, world: object | None = None) -> None:
         self.robot.update(dt, world)
 
         left = self._get_motor_input("left_motor")
@@ -52,6 +58,16 @@ class RobotView(Drawable, ICollidable, IInspectable):
         nose_x = self.x + math.cos(heading_rad) * nose_length
         nose_y = self.y + math.sin(heading_rad) * nose_length
         pygame.draw.line(surface, color, center, (int(nose_x), int(nose_y)), 1)
+
+        self._actuator_layer.fill((0, 0, 0, 0))
+        for actuator in self.robot.actuators:
+            draw_fn = getattr(actuator, "draw", None)
+            if callable(draw_fn):
+                draw_fn(self._actuator_layer)
+
+        rotated_layer = pygame.transform.rotate(self._actuator_layer, -self.heading)
+        rotated_rect = rotated_layer.get_rect(center=center)
+        surface.blit(rotated_layer, rotated_rect.topleft)
 
     def _get_motor_input(self, name: str) -> float:
         for actuator in self.robot.actuators:
