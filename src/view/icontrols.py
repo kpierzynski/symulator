@@ -59,7 +59,10 @@ class IControls(ABC):
                     "dark_bg": background,
                     "normal_border": border,
                     "normal_text": text,
-                }
+                },
+                "misc": {
+                    "enable_close_button": 0,
+                },
             },
             "panel": {
                 "colours": {
