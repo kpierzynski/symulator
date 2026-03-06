@@ -16,7 +16,7 @@ def main() -> None:
     world.add_robot(view2)
 
     obstacle = ObstacleFactory.create(
-        points=[(300, 200), (500, 200), (550, 300), (500, 400), (300, 400)],
+        points=[(300, 200), (500, 200), (550, 220), (500, 250), (300, 250)],
     )
     world.add_obstacle(obstacle)
 
