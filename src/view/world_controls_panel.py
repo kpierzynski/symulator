@@ -30,6 +30,9 @@ class WorldControlsPanel(IControls):
     def set_selected_object(self, obj: IInspectable | None) -> None:
         self.object_controls.set_selected_object(obj)
 
+    def set_mouse_world_position(self, x: float, y: float) -> None:
+        self.main_controls.set_mouse_world_position(x, y)
+
     def process_event(self, event: pygame.event.Event) -> None:
         self.ui_manager.process_events(event)
         self.main_controls.process_event(event)

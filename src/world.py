@@ -123,6 +123,8 @@ class World:
                     elif event.y < 0:
                         self.camera.zoom_by(1 / 1.1)
 
+            mouse_world_pos = self._screen_to_world(pygame.mouse.get_pos())
+            self.controls_panel.set_mouse_world_position(mouse_world_pos[0], mouse_world_pos[1])
             dt = self.clock.tick(self.fps) / 1000.0
             self.update(dt)
             self.controls_panel.update(dt)

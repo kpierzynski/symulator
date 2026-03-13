@@ -14,10 +14,16 @@ class MainControls(IControls):
         self._row_height = int(config["row_height"])
         self._row_gap = int(config["row_gap"])
 
-        self._window_height = (self._content_padding * 2) + self._row_height
+        self._window_height = (
+            (self._content_padding * 2)
+            + (self._row_height * 2)
+            + self._row_gap
+            + self._row_height
+        )
         self._content_width = self._window_width - (self._content_padding * 2)
         self._toggle_x = self._content_padding + self._label_width + self._row_gap
         self._toggle_width = self._content_width - self._label_width - self._row_gap
+        self._mouse_row_y = self._content_padding + self._row_height + self._row_gap
 
         self.ui_manager = ui_manager
 
@@ -53,6 +59,28 @@ class MainControls(IControls):
             manager=self.ui_manager,
             container=self.ui_window,
         )
+        self.ui_mouse_label = pygame_gui.elements.UILabel(
+            relative_rect=pygame.Rect(
+                self._content_padding,
+                self._mouse_row_y,
+                self._label_width,
+                self._row_height,
+            ),
+            text="Mouse (world)",
+            manager=self.ui_manager,
+            container=self.ui_window,
+        )
+        self.ui_mouse_value = pygame_gui.elements.UILabel(
+            relative_rect=pygame.Rect(
+                self._toggle_x,
+                self._mouse_row_y,
+                self._toggle_width,
+                self._row_height,
+            ),
+            text="(0.0, 0.0)",
+            manager=self.ui_manager,
+            container=self.ui_window,
+        )
 
         self._obstacles_enabled = True
         self._refresh_obstacles_ui()
@@ -85,3 +113,6 @@ class MainControls(IControls):
             self.ui_toggle_obstacles.set_text("Hide")
         else:
             self.ui_toggle_obstacles.set_text("Show")
+
+    def set_mouse_world_position(self, x: float, y: float) -> None:
+        self.ui_mouse_value.set_text(f"({x:.1f}, {y:.1f})")
