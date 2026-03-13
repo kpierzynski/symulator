@@ -7,6 +7,7 @@ from view.collision_system import CollisionSystem
 from view.inspectable import IInspectable
 from view.obstacle_view import ObstacleView
 from view.robot_view import RobotView
+from view.target_view import TargetView
 from view.world_controls_panel import WorldControlsPanel
 
 
@@ -42,6 +43,7 @@ class World:
         self.views: list[RobotView] = []
         self.selectables: list[ICollidable] = []
         self.obstacles: list[ObstacleView] = []
+        self.targets: list[TargetView] = []
         self.running = False
         self.camera = Camera(self.world_size, self.size)
         self._panning = False
@@ -55,6 +57,10 @@ class World:
         self.obstacles.append(obstacle)
         self.selectables.append(obstacle)
 
+    def add_target(self, target: TargetView) -> None:
+        self.targets.append(target)
+        self.selectables.append(target)
+
     def update(self, dt: float) -> None:
         for view in self.views:
             prev_pose = (view.x, view.y, view.heading)
@@ -67,6 +73,8 @@ class World:
         if self.controls_panel.obstacles_enabled:
             for obstacle in self.obstacles:
                 obstacle.draw(self.world_surface)
+        for target in self.targets:
+            target.draw(self.world_surface)
         for view in self.views:
             view.draw(self.world_surface)
 
@@ -148,6 +156,9 @@ class World:
             if other is view:
                 continue
             if CollisionSystem.is_colliding(view, other):
+                return True
+        for target in self.targets:
+            if CollisionSystem.is_colliding(view, target):
                 return True
         if self.controls_panel.obstacles_enabled:
             for obstacle in self.obstacles:

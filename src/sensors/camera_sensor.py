@@ -13,8 +13,10 @@ Point = tuple[float, float]
 
 @dataclass(frozen=True)
 class CameraDetection:
-    robot_id: int
+    object_type: str  # "robot" | "target"
+    object_id: int
     horizontal_position: float  # -1.0 (max left) to 1.0 (max right)
+    distance: float
 
 
 class CameraSensor(Sensor, Drawable):
@@ -25,11 +27,11 @@ class CameraSensor(Sensor, Drawable):
         super().__init__("CameraSensor")
         self.angle_deg = angle_deg
         self.range_px = range_px
-        self._has_visible_robot = False
+        self._has_visible_object = False
 
     def update(self, dt: float, world, robot) -> None:
         _ = dt
-        self._has_visible_robot = False
+        self._has_visible_object = False
         detections: list[CameraDetection] = []
 
         robot_view = self._find_robot_view(world, robot)
@@ -39,11 +41,7 @@ class CameraSensor(Sensor, Drawable):
         origin = (robot_view.x, robot_view.y)
         heading = robot_view.heading
 
-        for target_view in world.views:
-            if target_view.robot is robot:
-                continue
-
-            target = (target_view.x, target_view.y)
+        for object_type, object_id, target in self._iter_detectable_objects(world, robot):
             dx = target[0] - origin[0]
             dy = target[1] - origin[1]
             distance = math.hypot(dx, dy)
@@ -63,14 +61,17 @@ class CameraSensor(Sensor, Drawable):
             normalized_position = max(-1.0, min(1.0, normalized_position))
             detections.append(
                 CameraDetection(
-                    robot_id=target_view.robot.robot_id,
+                    object_type=object_type,
+                    object_id=object_id,
                     horizontal_position=normalized_position,
+                    distance=distance,
                 )
             )
 
-            self._has_visible_robot = True
+            self._has_visible_object = True
 
         if detections:
+            detections.sort(key=lambda detection: detection.distance)
             self.publish(Event[list[CameraDetection]](detections))
 
     def update_draw(self, dt: float, world: object | None = None) -> None:
@@ -94,8 +95,8 @@ class CameraSensor(Sensor, Drawable):
             arc_points.append((x, y))
 
         points: list[tuple[float, float]] = [(camera_x, camera_y), *arc_points]
-        fill_color = (80, 220, 120, 48) if self._has_visible_robot else (80, 200, 255, 48)
-        line_color = (120, 255, 170, 180) if self._has_visible_robot else (120, 220, 255, 180)
+        fill_color = (80, 220, 120, 48) if self._has_visible_object else (80, 200, 255, 48)
+        line_color = (120, 255, 170, 180) if self._has_visible_object else (120, 220, 255, 180)
         pygame.draw.polygon(surface, fill_color, points)
         pygame.draw.lines(surface, line_color, False, arc_points, 1)
         pygame.draw.line(surface, line_color, (camera_x, camera_y), arc_points[0], 1)
@@ -107,6 +108,16 @@ class CameraSensor(Sensor, Drawable):
             if view.robot is robot:
                 return view
         return None
+
+    @staticmethod
+    def _iter_detectable_objects(world, robot):
+        for view in getattr(world, "views", []):
+            if view.robot is robot:
+                continue
+            yield "robot", view.robot.robot_id, (view.x, view.y)
+
+        for target in getattr(world, "targets", []):
+            yield "target", target.target_id, (target.x, target.y)
 
     def _is_occluded(self, origin: Point, target: Point, world) -> bool:
         for obstacle in world.obstacles:
