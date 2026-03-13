@@ -74,7 +74,7 @@ class RobotView(Drawable, ICollidable, IInspectable):
 
         rotated_robot_image = pygame.transform.rotate(
             self._robot_image,
-            self.heading + self.IMAGE_ROTATION_OFFSET_DEG,
+            -self.heading + self.IMAGE_ROTATION_OFFSET_DEG,
         )
         rotated_robot_rect = rotated_robot_image.get_rect(center=center)
         surface.blit(rotated_robot_image, rotated_robot_rect.topleft)
