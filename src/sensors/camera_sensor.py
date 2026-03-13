@@ -1,13 +1,20 @@
 import math
+from dataclasses import dataclass
 
 import pygame
 from pygame import Surface
 
-from actuators.tower_led import TowerLed
+from core.event import Event
 from core.sensor import Sensor
 from view.drawable import Drawable
 
 Point = tuple[float, float]
+
+
+@dataclass(frozen=True)
+class CameraDetection:
+    robot_id: int
+    horizontal_position: float  # -1.0 (max left) to 1.0 (max right)
 
 
 class CameraSensor(Sensor, Drawable):
@@ -19,12 +26,11 @@ class CameraSensor(Sensor, Drawable):
         self.angle_deg = angle_deg
         self.range_px = range_px
         self._has_visible_robot = False
-        self.last_seen_leds: dict[int, str] = {}
 
     def update(self, dt: float, world, robot) -> None:
-        _ = dt, world, robot
+        _ = dt
         self._has_visible_robot = False
-        self.last_seen_leds = {}
+        detections: list[CameraDetection] = []
 
         robot_view = self._find_robot_view(world, robot)
         if robot_view is None:
@@ -46,16 +52,26 @@ class CameraSensor(Sensor, Drawable):
 
             bearing = math.degrees(math.atan2(dy, dx))
             delta = self._normalize_angle_deg(bearing - heading)
-            if abs(delta) > (self.angle_deg / 2.0):
+            half_fov = self.angle_deg / 2.0
+            if abs(delta) > half_fov:
                 continue
 
             if self._is_occluded(origin, target, world):
                 continue
 
-            tower_led = self._find_tower_led(target_view.robot)
-            if tower_led is not None:
-                self.last_seen_leds[target_view.robot.robot_id] = tower_led.led
+            normalized_position = 0.0 if half_fov <= 0.0 else (delta / half_fov)
+            normalized_position = max(-1.0, min(1.0, normalized_position))
+            detections.append(
+                CameraDetection(
+                    robot_id=target_view.robot.robot_id,
+                    horizontal_position=normalized_position,
+                )
+            )
+
             self._has_visible_robot = True
+
+        if detections:
+            self.publish(Event[list[CameraDetection]](detections))
 
     def update_draw(self, dt: float, world: object | None = None) -> None:
         _ = dt, world
@@ -90,13 +106,6 @@ class CameraSensor(Sensor, Drawable):
         for view in world.views:
             if view.robot is robot:
                 return view
-        return None
-
-    @staticmethod
-    def _find_tower_led(robot) -> TowerLed | None:
-        for actuator in robot.actuators:
-            if isinstance(actuator, TowerLed):
-                return actuator
         return None
 
     def _is_occluded(self, origin: Point, target: Point, world) -> bool:
