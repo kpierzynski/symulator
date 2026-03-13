@@ -53,9 +53,10 @@ class Robot(Subscriber):
         self._random_walk_elapsed = 0.0
 
         base_speed = random.uniform(0.2, 0.8)
-        turn = random.uniform(-0.7, 0.7)
-        left_motor = base_speed - turn
-        right_motor = base_speed + turn
+        turn_left = random.uniform(-0.7, 0.7)
+        turn_right = random.uniform(-0.7, 0.7)
+        left_motor = base_speed - turn_left
+        right_motor = base_speed - turn_right
         self._set_motor_input("left_motor", self._clamp_motor(left_motor))
         self._set_motor_input("right_motor", self._clamp_motor(right_motor))
 
