@@ -118,10 +118,21 @@ class World:
                         self.camera.move(-dx / self.camera.zoom, -dy / self.camera.zoom)
                         self._last_mouse_pos = event.pos
                 elif event.type == pygame.MOUSEWHEEL:
+                    zoom_factor = 1.0
                     if event.y > 0:
-                        self.camera.zoom_by(1.1)
+                        zoom_factor = 1.1
                     elif event.y < 0:
-                        self.camera.zoom_by(1 / 1.1)
+                        zoom_factor = 1 / 1.1
+
+                    if zoom_factor != 1.0:
+                        mouse_pos = pygame.mouse.get_pos()
+                        world_before = self._screen_to_world(mouse_pos)
+                        self.camera.zoom_by(zoom_factor)
+                        world_after = self._screen_to_world(mouse_pos)
+                        self.camera.move(
+                            world_before[0] - world_after[0],
+                            world_before[1] - world_after[1],
+                        )
 
             mouse_world_pos = self._screen_to_world(pygame.mouse.get_pos())
             self.controls_panel.set_mouse_world_position(mouse_world_pos[0], mouse_world_pos[1])
