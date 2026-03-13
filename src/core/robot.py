@@ -1,28 +1,70 @@
+import random
+
 from core.actuator import Actuator
 from core.sensor import Sensor
 from core.subscriber import Subscriber, Event
-from sensors.camera_sensor import CameraSensor
-from sensors.distance_sensor import DistanceSensor
+from sensors.camera_sensor import CameraDetection, CameraSensor
 
 
 class Robot(Subscriber):
     def message(self, sender: object, event: Event) -> None:
-        # if isinstance(sender, DistanceSensor):
-        #     print(sender.name)
-        # print("Robot got message", event)
         if isinstance(sender, CameraSensor):
-            print(sender.name, event)
+            detections = event.data
+            if not isinstance(detections, list) or not detections:
+                return
+            target = detections[0]
+            if not isinstance(target, CameraDetection):
+                return
+            self._follow_target(target.horizontal_position)
 
     def __init__(self, robot_id: int, sensors: list[Sensor], actuators: list[Actuator]):
         self.robot_id = robot_id
         self.sensors = sensors
         self.actuators = actuators
+        self._target_seen_this_step = False
+        self._random_walk_interval = 1.2
+        self._random_walk_elapsed = self._random_walk_interval
 
         for sensor in self.sensors:
             sensor.subscribe(self)
 
     def update(self, dt: float, world) -> None:
+        self._target_seen_this_step = False
         for sensor in self.sensors:
             sensor.update(dt, world, self)
+        if not self._target_seen_this_step:
+            self._update_random_walk(dt)
         for actuator in self.actuators:
             actuator.update(dt)
+
+    def _follow_target(self, horizontal_position: float) -> None:
+        self._target_seen_this_step = True
+        base_speed = 0.6
+        turn_gain = 0.5
+        left_motor = base_speed - (turn_gain * horizontal_position)
+        right_motor = base_speed + (turn_gain * horizontal_position)
+        self._set_motor_input("left_motor", self._clamp_motor(left_motor))
+        self._set_motor_input("right_motor", self._clamp_motor(right_motor))
+
+    def _update_random_walk(self, dt: float) -> None:
+        self._random_walk_elapsed += dt
+        if self._random_walk_elapsed < self._random_walk_interval:
+            return
+        self._random_walk_elapsed = 0.0
+
+        base_speed = random.uniform(0.2, 0.8)
+        turn = random.uniform(-0.7, 0.7)
+        left_motor = base_speed - turn
+        right_motor = base_speed + turn
+        self._set_motor_input("left_motor", self._clamp_motor(left_motor))
+        self._set_motor_input("right_motor", self._clamp_motor(right_motor))
+
+    def _set_motor_input(self, motor_name: str, value: float) -> None:
+        for actuator in self.actuators:
+            if actuator.name == motor_name:
+                actuator.set_input(value)
+                return
+
+    @staticmethod
+    def _clamp_motor(value: float) -> float:
+        return max(-1.0, min(1.0, value))

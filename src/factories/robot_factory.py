@@ -11,7 +11,7 @@ class RobotFactory:
     @classmethod
     def create(cls):
         distance_sensor = DistanceSensor()
-        camera_sensor = CameraSensor(angle_deg=60.0, range_px=140.0)
+        camera_sensor = CameraSensor(angle_deg=60.0, range_px=240.0)
         left_motor = Motor(name="left_motor")
         right_motor = Motor(name="right_motor")
         tower_led = TowerLed(name="tower_led")

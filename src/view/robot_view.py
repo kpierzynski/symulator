@@ -13,7 +13,7 @@ from view.ipicture import IPicture
 
 
 class RobotView(Drawable, ICollidable, IInspectable, IPicture):
-    ACTUATOR_LAYER_SIZE = 400
+    ACTUATOR_LAYER_SIZE = 600
     IMAGE_PATH = Path(__file__).resolve().parent.parent / "assets" / "robot.png"
     IMAGE_SCALE = 0.35
     IMAGE_ROTATION_OFFSET_DEG = -90.0
