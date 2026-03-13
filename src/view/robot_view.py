@@ -16,7 +16,7 @@ class RobotView(Drawable, ICollidable, IInspectable, IPicture):
     ACTUATOR_LAYER_SIZE = 400
     IMAGE_PATH = Path(__file__).resolve().parent.parent / "assets" / "robot.png"
     IMAGE_SCALE = 0.35
-    IMAGE_ROTATION_OFFSET_DEG = 90.0
+    IMAGE_ROTATION_OFFSET_DEG = -90.0
 
     def __init__(
             self,
