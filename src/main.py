@@ -16,7 +16,12 @@ def main() -> None:
     world.add_robot(view2)
 
     obstacle = ObstacleFactory.create(
-        points=[(300, 200), (500, 200), (550, 220), (500, 250), (300, 250)],
+        points=[(300, 170), (450, 170), (520, 210), (450, 250), (300, 250)],
+        picture={
+            "path": str(Path(__file__).with_name("assets").joinpath("obsticle.png")),
+            "scale": 0.5,
+            "rotation": 0.0,
+        },
     )
     world.add_obstacle(obstacle)
 

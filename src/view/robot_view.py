@@ -9,9 +9,10 @@ from core.robot import Robot
 from view.collidable import ICollidable
 from view.drawable import Drawable
 from view.inspectable import IInspectable, InspectableAction
+from view.ipicture import IPicture
 
 
-class RobotView(Drawable, ICollidable, IInspectable):
+class RobotView(Drawable, ICollidable, IInspectable, IPicture):
     ACTUATOR_LAYER_SIZE = 400
     IMAGE_PATH = Path(__file__).resolve().parent.parent / "assets" / "robot.png"
     IMAGE_SCALE = 0.35
@@ -31,15 +32,13 @@ class RobotView(Drawable, ICollidable, IInspectable):
             (self.ACTUATOR_LAYER_SIZE, self.ACTUATOR_LAYER_SIZE),
             pygame.SRCALPHA,
         )
-        assert self.IMAGE_SCALE > 0
 
-        loaded_image = pygame.image.load(str(self.IMAGE_PATH)).convert_alpha()
-        target_size = (
-            max(1, int(loaded_image.get_width() * self.IMAGE_SCALE)),
-            max(1, int(loaded_image.get_height() * self.IMAGE_SCALE)),
+        IPicture.__init__(
+            self,
+            picture_path=self.IMAGE_PATH,
+            picture_scale=self.IMAGE_SCALE,
+            picture_rotation_offset_deg=self.IMAGE_ROTATION_OFFSET_DEG,
         )
-        loaded_image = pygame.transform.smoothscale(loaded_image, target_size)
-        self._robot_image = loaded_image
 
     def update_draw(self, dt: float, world: object | None = None) -> None:
         self.robot.update(dt, world)
@@ -72,12 +71,7 @@ class RobotView(Drawable, ICollidable, IInspectable):
         nose_y = self.y + math.sin(heading_rad) * nose_length
         pygame.draw.line(surface, color, center, (int(nose_x), int(nose_y)), 1)
 
-        rotated_robot_image = pygame.transform.rotate(
-            self._robot_image,
-            -self.heading + self.IMAGE_ROTATION_OFFSET_DEG,
-        )
-        rotated_robot_rect = rotated_robot_image.get_rect(center=center)
-        surface.blit(rotated_robot_image, rotated_robot_rect.topleft)
+        self.draw_picture(surface, origin=(self.x, self.y), angle=self.heading)
 
         self._actuator_layer.fill((0, 0, 0, 0))
         for sensor in self.robot.sensors:

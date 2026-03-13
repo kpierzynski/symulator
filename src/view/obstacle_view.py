@@ -1,24 +1,53 @@
+from pathlib import Path
+
 import pygame
 from pygame import Surface
 
 from view.collidable import ICollidable
 from view.drawable import Drawable
+from view.ipicture import IPicture
 from view.inspectable import IInspectable, InspectableAction
 
 
-class ObstacleView(Drawable, ICollidable, IInspectable):
-    def __init__(self, obstacle_id: int, points: list[tuple[float, float]]):
+class ObstacleView(Drawable, ICollidable, IInspectable, IPicture):
+    def __init__(
+        self,
+        obstacle_id: int,
+        points: list[tuple[float, float]],
+        picture: dict[str, str | float] | None = None,
+    ):
         normalized_points = self._normalize_points(points)
         self._validate_polygon(normalized_points)
 
         self.obstacle_id = obstacle_id
         self.points = normalized_points
+        self._picture_angle_deg = 0.0
+        self._has_picture = False
+
+        if picture is not None:
+            path = picture.get("path")
+            scale = float(picture.get("scale", 1.0))
+            rotation = float(picture.get("rotation", 0.0))
+            IPicture.__init__(
+                self,
+                picture_path=path,
+                picture_scale=scale,
+                picture_rotation_offset_deg=0.0,
+            )
+            self._picture_angle_deg = rotation
+            self._has_picture = True
 
     def update_draw(self, dt: float, world: object | None = None) -> None:
         _ = dt
         _ = world
 
     def draw(self, surface: Surface) -> None:
+        if self._has_picture:
+            self.draw_picture(
+                surface,
+                origin=(self.x, self.y),
+                angle=self._picture_angle_deg,
+            )
         pygame.draw.lines(surface, (255, 255, 255), True, self.points, 1)
 
     def get_polygons(self) -> list[list[tuple[float, float]]]:
