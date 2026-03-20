@@ -1,4 +1,7 @@
+import math
 from abc import ABC
+from typing import get_type_hints, Callable
+
 
 class Float(ABC):
     nbits: int = 0
@@ -31,3 +34,103 @@ class Float3(Float):
 
 class Float2(Float):
     nbits = 2
+
+
+class VectorDescription:
+    _printed = False
+
+    def __new__(cls, *args, **kwargs):
+        if not cls._printed:
+            print(f"bits required to encode {cls.__name__} class: {cls.bits_required()}")
+            print(f"trits required to encode {cls.__name__} class: {cls.trits_required()}")
+            cls._printed = True
+        return super().__new__(cls)
+
+    @classmethod
+    def _fields(cls):
+        return list(get_type_hints(cls).keys())
+
+    def __iter__(self):
+        for f in self._fields():
+            v = getattr(self, f)
+            if isinstance(v, Float):
+                yield v.to_float()
+            else:
+                yield float(v)
+
+    def __len__(self):
+        return len(self._fields())
+
+    def __getitem__(self, i):
+        f = self._fields()[i]
+        v = getattr(self, f)
+        if isinstance(v, Float):
+            return v.to_float()
+        return float(v)
+
+    @classmethod
+    def bits_required(cls):
+        total = 0
+
+        for t in get_type_hints(cls).values():
+            match t:
+                case _ if t is bool:
+                    total += 1
+                case _ if t is Float3:
+                    total += 3
+                case _ if t is Float2:
+                    total += 2
+
+        return total
+
+    @classmethod
+    def trits_required(cls):
+        states = 1
+
+        for t in get_type_hints(cls).values():
+            match t:
+                case _ if t is bool:
+                    states *= (2 ** 1)
+                case _ if t is Float3:
+                    states *= (2 ** 3)
+                case _ if t is Float2:
+                    states *= (2 ** 2)
+
+        return math.log(states, 3)
+
+    def __init__(self, vector: list[float] | None = None):
+        if vector is None:
+            return
+
+        self.target_visible = bool(vector[0])
+        self.target_distance = Float2(vector[1])
+        self.neighbour_visible = bool(vector[2])
+        self.neighbour_visible_target = bool(vector[3])
+        self.neighbour_distance = Float3(vector[4])
+
+        self.is_stuck = bool(vector[5])
+        self.battery = bool(vector[6])
+        self.certainty = Float2(vector[7])
+
+    target_visible: bool = False
+    target_distance: Float2 = Float2(1)
+    neighbour_visible: bool = False
+    neighbour_visible_target: bool = False
+    neighbour_distance: Float3 = Float3(1)
+
+    is_stuck: bool = False
+    battery: bool = 1
+    certainty: Float2 = Float2(0)
+
+
+class Goal:
+    def __init__(self, *, name: str, vector: VectorDescription, action: Callable, reward: float):
+        self.name = name
+        self.vector = vector
+        self.action = action
+        self.reward = reward
+
+    name: str
+    vector: VectorDescription
+    action: Callable
+    reward: float
