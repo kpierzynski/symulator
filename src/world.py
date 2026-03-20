@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pygame
 import yaml
 
@@ -12,6 +14,8 @@ from view.world_controls_panel import WorldControlsPanel
 
 
 class World:
+    BG_TEXTURE_PATH = Path(__file__).resolve().parent / "assets" / "bg.png"
+
     def __init__(self, config_path: str):
         config = self._load_config(config_path)
 
@@ -35,6 +39,7 @@ class World:
         self.screen = pygame.display.set_mode(self.size, pygame.RESIZABLE)
         self.clock = pygame.time.Clock()
         self.world_surface = pygame.Surface(self.world_size)
+        self.background_surface = self._build_repeating_background(self.world_size)
         controls_panel_cfg = config.get("controls_panel")
         if not isinstance(controls_panel_cfg, dict):
             raise ValueError("Missing or invalid 'controls_panel' section in config.")
@@ -69,7 +74,7 @@ class World:
                 view.x, view.y, view.heading = prev_pose
 
     def draw(self) -> None:
-        self.world_surface.fill(self.background_color)
+        self.world_surface.blit(self.background_surface, (0, 0))
         if self.controls_panel.obstacles_enabled:
             for obstacle in self.obstacles:
                 obstacle.draw(self.world_surface)
@@ -198,3 +203,19 @@ class World:
             self.screen = current_surface
         self.camera.set_screen_size(self.size)
         self.controls_panel.set_window_size(self.size)
+
+    def _build_repeating_background(
+        self,
+        size: tuple[int, int],
+    ) -> pygame.Surface:
+        assert self.BG_TEXTURE_PATH.exists()
+        texture = pygame.image.load(str(self.BG_TEXTURE_PATH)).convert()
+        tile_width, tile_height = texture.get_size()
+        assert tile_width > 0
+        assert tile_height > 0
+
+        background = pygame.Surface(size).convert()
+        for y in range(0, size[1], tile_height):
+            for x in range(0, size[0], tile_width):
+                background.blit(texture, (x, y))
+        return background

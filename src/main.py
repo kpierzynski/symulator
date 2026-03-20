@@ -17,7 +17,7 @@ def main() -> None:
     left = wall_margin
     top = wall_margin
     right = world_width - wall_margin
-    bottom = world_height - wall_margin
+    bottom = world_height - 2*wall_margin
 
     world.add_obstacle(
         ObstacleFactory.create(
