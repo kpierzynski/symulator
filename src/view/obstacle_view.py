@@ -14,7 +14,7 @@ class ObstacleView(Drawable, ICollidable, IInspectable, IPicture):
         self,
         obstacle_id: int,
         points: list[tuple[float, float]],
-        picture: dict[str, str | float] | None = None,
+        picture: dict | None = None,
     ):
         normalized_points = self._normalize_points(points)
         self._validate_polygon(normalized_points)
@@ -26,14 +26,18 @@ class ObstacleView(Drawable, ICollidable, IInspectable, IPicture):
 
         if picture is not None:
             path = picture.get("path")
-            scale = float(picture.get("scale", 1.0))
-            rotation = float(picture.get("rotation", 0.0))
+            scale = picture.get("scale", 1.0)
+            rotation = picture.get("rotation", 0.0)
+            translation: tuple[float, float] = picture.get("translation")
+
             IPicture.__init__(
                 self,
                 picture_path=path,
                 picture_scale=scale,
                 picture_rotation_offset_deg=0.0,
+                picture_translation_offset=translation,
             )
+
             self._picture_angle_deg = rotation
             self._has_picture = True
 

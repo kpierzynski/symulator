@@ -13,6 +13,7 @@ class TargetView(Drawable, ICollidable, IInspectable, IPicture):
     IMAGE_PATH = Path(__file__).resolve().parent.parent / "assets" / "target.png"
     IMAGE_SCALE = 0.6
     IMAGE_ROTATION_DEG = 0.0
+    IMAGE_TRANSLATION = (5.0, -5.0)
 
     def __init__(
         self,
@@ -32,6 +33,7 @@ class TargetView(Drawable, ICollidable, IInspectable, IPicture):
             picture_path=self.IMAGE_PATH,
             picture_scale=self.IMAGE_SCALE,
             picture_rotation_offset_deg=self.IMAGE_ROTATION_DEG,
+            picture_translation_offset=self.IMAGE_TRANSLATION,
         )
 
     def update_draw(self, dt: float, world: object | None = None) -> None:

@@ -17,6 +17,7 @@ class RobotView(Drawable, ICollidable, IInspectable, IPicture):
     IMAGE_PATH = Path(__file__).resolve().parent.parent / "assets" / "robot.png"
     IMAGE_SCALE = 0.35
     IMAGE_ROTATION_OFFSET_DEG = -90.0
+    IMAGE_TRANSLATION = (0.0, 0.0)
 
     def __init__(
             self,
@@ -38,6 +39,7 @@ class RobotView(Drawable, ICollidable, IInspectable, IPicture):
             picture_path=self.IMAGE_PATH,
             picture_scale=self.IMAGE_SCALE,
             picture_rotation_offset_deg=self.IMAGE_ROTATION_OFFSET_DEG,
+            picture_translation_offset=self.IMAGE_TRANSLATION,
         )
 
     def update_draw(self, dt: float, world: object | None = None) -> None:

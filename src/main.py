@@ -65,6 +65,7 @@ def main() -> None:
             "path": str(Path(__file__).with_name("assets").joinpath("obsticle.png")),
             "scale": 0.5,
             "rotation": 0.0,
+            "translation": (5.0, 0.0)
         },
     )
     world.add_obstacle(obstacle)
