@@ -1,9 +1,27 @@
 import random
 
 from core.actuator import Actuator
+from core.models import Float2, Float3
 from core.sensor import Sensor
 from core.subscriber import Subscriber, Event
 from sensors.camera_sensor import CameraDetection, CameraSensor
+
+from core.stats import bits_required, trits_required
+
+class VectorDescription:
+    def __init__(self):
+        print(f"bits required to encode {self.__class__.__name__} class: {bits_required(VectorDescription)}")
+        print(f"trits required to encode {self.__class__.__name__} class: {trits_required(VectorDescription)}")
+
+    target_visible: bool = False
+    target_distance: Float2 = Float2(1)
+    neighbour_visible: bool = False
+    neighbour_visible_target: bool = False
+    neighbour_distance: Float3 = Float3(1)
+
+    is_stuck: bool = False
+    battery: bool = 1
+    certainty: Float2 = Float2(0)
 
 
 class Robot(Subscriber):
@@ -24,6 +42,9 @@ class Robot(Subscriber):
         self._target_seen_this_step = False
         self._random_walk_interval = 1.2
         self._random_walk_elapsed = self._random_walk_interval
+
+        # empatia
+        self.vector = VectorDescription()
 
         for sensor in self.sensors:
             sensor.subscribe(self)
