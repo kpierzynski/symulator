@@ -156,7 +156,7 @@ class Robot(Subscriber):
         self._set_motor_input("right_motor", right_motor)
 
     def _set_motor_input(self, motor_name: str, value: float) -> None:
-        value = min(1.0, max(0.0, value))
+        value = min(1.0, max(-1.0, value))
         for actuator in self.actuators:
             if actuator.name == motor_name:
                 actuator.set_input(value)
