@@ -3,7 +3,7 @@ from collections import deque
 
 from actuators.tower_led import TowerLed
 from core.actuator import Actuator
-from core.models import Float2, Float3, Goal, VectorDescription
+from core.models import EVector, Goal
 from core.sensor import Sensor
 from core.subscriber import Subscriber, Event
 from core.utils import fuzzy_similarity
@@ -19,29 +19,29 @@ class Robot(Subscriber):
         self.sensors = sensors
         self.actuators = actuators
 
-        self.vector = VectorDescription([0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0])
+        self.vector = EVector([0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0])
         self.goals: list[Goal] = [
             Goal(
                 name="target_in_sight",
-                vector=VectorDescription([1, 0.33, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]),
+                vector=EVector([1, 0.33, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]),
                 action=self.action_target_in_sight,
                 reward=1.0,
             ),
             Goal(
                 name="grouping",
-                vector=VectorDescription([0.5, 0.5, 1, 1, 0.5, 0.5, 0.5, 0.5]),
+                vector=EVector([0.5, 0.5, 1, 1, 0.5, 0.5, 0.5, 0.5]),
                 action=self.action_grouping,
                 reward=1.0,
             ),
             Goal(
                 name="not_stuck",
-                vector=VectorDescription([0.5, 0.5, 0.5, 0.5, 0.5, 0, 0.5, 0.5]),
+                vector=EVector([0.0, 0.5, 0.5, 0.5, 0.5, 0, 0.5, 0.5]),
                 action=self.action_not_stuck,
                 reward=1.0,
             ),
             Goal(
                 name="sure",
-                vector=VectorDescription([1, 0.5, 1, 0.5, 0.5, 0.5, 0.5, 1]),
+                vector=EVector([1, 0.5, 1, 0.5, 0.5, 0.5, 0.5, 1]),
                 action=self.action_sure,
                 reward=1.0,
             )
@@ -102,18 +102,18 @@ class Robot(Subscriber):
             else:
                 certainty = 0.0
 
-            self.vector.target_visible = target_visible
-            self.vector.target_distance = Float2(target_distance)
-            self.vector.neighbour_visible = robot_visible
-            self.vector.neighbour_visible_target = neighbour_visible_target
-            self.vector.neighbour_distance = Float3(robot_distance)
-            self.vector.certainty = Float2(certainty)
+            self.vector.target_visible = 1.0 if target_visible else 0.0
+            self.vector.target_distance = target_distance
+            self.vector.neighbour_visible = 1.0 if robot_visible else 0.0
+            self.vector.neighbour_visible_target = 1.0 if neighbour_visible_target else 0.0
+            self.vector.neighbour_distance = robot_distance
+            self.vector.certainty = certainty
 
         elif isinstance(sender, BatteryLevelSensor):
             level = event.data
             assert isinstance(level, (int, float))
             level_norm = float(level) / 100.0
-            self.vector.battery = bool(level_norm > 0.0)
+            self.vector.battery = level_norm
 
         self._sync_tower_led()
 
@@ -168,7 +168,6 @@ class Robot(Subscriber):
 
     def _set_motor_input(self, motor_name: str, value: float) -> None:
         value = min(1.0, max(-1.0, value))
-        value = 0.0
         for actuator in self.actuators:
             if actuator.name == motor_name:
                 actuator.set_input(value)

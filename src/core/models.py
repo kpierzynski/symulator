@@ -1,6 +1,6 @@
 import math
 from abc import ABC
-from typing import get_type_hints, Callable
+from typing import Callable
 
 
 class Float(ABC):
@@ -36,98 +36,40 @@ class Float2(Float):
     nbits = 2
 
 
-class VectorDescription:
-    _printed = False
+class EVector(list[float]):
+    SIZE = 8
+    _BOOL_INDEXES = {0, 2, 3, 5, 6}
+    _FLOAT2_INDEXES = {1, 7}
+    _FLOAT3_INDEXES = {4}
 
-    def __new__(cls, *args, **kwargs):
-        if not cls._printed:
-            print(f"bits required to encode {cls.__name__} class: {cls.bits_required()}")
-            print(f"trits required to encode {cls.__name__} class: {cls.trits_required()}")
-            cls._printed = True
-        return super().__new__(cls)
-
-    @classmethod
-    def _fields(cls):
-        return list(get_type_hints(cls).keys())
-
-    def __iter__(self):
-        for f in self._fields():
-            v = getattr(self, f)
-            if isinstance(v, Float):
-                yield v.to_float()
-            else:
-                yield float(v)
-
-    def __len__(self):
-        return len(self._fields())
-
-    def __getitem__(self, i):
-        f = self._fields()[i]
-        v = getattr(self, f)
-        if isinstance(v, Float):
-            return v.to_float()
-        return float(v)
+    def __init__(self, values: list[float] | None = None):
+        if values is None:
+            values = [0.0] * self.SIZE
+        assert len(values) == self.SIZE
+        super().__init__(float(v) for v in values)
 
     @classmethod
-    def bits_required(cls):
-        total = 0
-
-        for t in get_type_hints(cls).values():
-            match t:
-                case _ if t is bool:
-                    total += 1
-                case _ if t is Float3:
-                    total += 3
-                case _ if t is Float2:
-                    total += 2
-
-        return total
+    def bits_required(cls) -> int:
+        return 12
 
     @classmethod
-    def trits_required(cls):
-        states = 1
-
-        for t in get_type_hints(cls).values():
-            match t:
-                case _ if t is bool:
-                    states *= (2 ** 1)
-                case _ if t is Float3:
-                    states *= (2 ** 3)
-                case _ if t is Float2:
-                    states *= (2 ** 2)
-
-        return math.log(states, 3)
-
-    def __init__(self, vector: list[float] | None = None):
-        if vector is None:
-            return
-
-        self.target_visible = bool(vector[0])
-        self.target_distance = Float2(vector[1])
-        self.neighbour_visible = bool(vector[2])
-        self.neighbour_visible_target = bool(vector[3])
-        self.neighbour_distance = Float3(vector[4])
-
-        self.is_stuck = bool(vector[5])
-        self.battery = bool(vector[6])
-        self.certainty = Float2(vector[7])
+    def trits_required(cls) -> float:
+        return math.log(2 ** cls.bits_required(), 3)
 
     def encode(self) -> int:
+        assert len(self) == self.SIZE
         encoded = 0
         shift = 0
-        field_types = get_type_hints(type(self))
 
-        for field_name, field_type in field_types.items():
-            field_value = getattr(self, field_name)
-
-            if field_type is bool:
-                raw = 1 if bool(field_value) else 0
+        for index, value in enumerate(self):
+            if index in self._BOOL_INDEXES:
+                raw = 1 if bool(value) else 0
                 nbits = 1
-            elif field_type is Float2:
-                raw = field_value.bits if isinstance(field_value, Float2) else Float2(field_value).bits
+            elif index in self._FLOAT2_INDEXES:
+                raw = Float2(value).bits
                 nbits = Float2.nbits
-            elif field_type is Float3:
-                raw = field_value.bits if isinstance(field_value, Float3) else Float3(field_value).bits
+            elif index in self._FLOAT3_INDEXES:
+                raw = Float3(value).bits
                 nbits = Float3.nbits
             else:
                 assert False
@@ -138,47 +80,100 @@ class VectorDescription:
         return encoded
 
     def decode(self, encoded: int) -> None:
+        assert len(self) == self.SIZE
         assert encoded >= 0
-        assert encoded < (1 << VectorDescription.bits_required())
+        assert encoded < (1 << self.bits_required())
 
         shift = 0
-        field_types = get_type_hints(type(self))
-
-        for field_name, field_type in field_types.items():
-            if field_type is bool:
+        for index in range(self.SIZE):
+            if index in self._BOOL_INDEXES:
                 raw = (encoded >> shift) & 0b1
-                setattr(self, field_name, bool(raw))
+                self[index] = float(raw)
                 shift += 1
-            elif field_type is Float2:
+            elif index in self._FLOAT2_INDEXES:
                 raw = (encoded >> shift) & 0b11
-                setattr(self, field_name, Float2(raw / ((1 << Float2.nbits) - 1)))
+                self[index] = raw / ((1 << Float2.nbits) - 1)
                 shift += Float2.nbits
-            elif field_type is Float3:
+            elif index in self._FLOAT3_INDEXES:
                 raw = (encoded >> shift) & 0b111
-                setattr(self, field_name, Float3(raw / ((1 << Float3.nbits) - 1)))
+                self[index] = raw / ((1 << Float3.nbits) - 1)
                 shift += Float3.nbits
             else:
                 assert False
 
-    target_visible: bool = False
-    target_distance: Float2 = Float2(1)
-    neighbour_visible: bool = False
-    neighbour_visible_target: bool = False
-    neighbour_distance: Float3 = Float3(1)
+    @property
+    def target_visible(self) -> float:
+        return self[0]
 
-    is_stuck: bool = False
-    battery: bool = 1
-    certainty: Float2 = Float2(0)
+    @target_visible.setter
+    def target_visible(self, value: float) -> None:
+        self[0] = float(value)
+
+    @property
+    def target_distance(self) -> float:
+        return self[1]
+
+    @target_distance.setter
+    def target_distance(self, value: float) -> None:
+        self[1] = float(value)
+
+    @property
+    def neighbour_visible(self) -> float:
+        return self[2]
+
+    @neighbour_visible.setter
+    def neighbour_visible(self, value: float) -> None:
+        self[2] = float(value)
+
+    @property
+    def neighbour_visible_target(self) -> float:
+        return self[3]
+
+    @neighbour_visible_target.setter
+    def neighbour_visible_target(self, value: float) -> None:
+        self[3] = float(value)
+
+    @property
+    def neighbour_distance(self) -> float:
+        return self[4]
+
+    @neighbour_distance.setter
+    def neighbour_distance(self, value: float) -> None:
+        self[4] = float(value)
+
+    @property
+    def is_stuck(self) -> float:
+        return self[5]
+
+    @is_stuck.setter
+    def is_stuck(self, value: float) -> None:
+        self[5] = float(value)
+
+    @property
+    def battery(self) -> float:
+        return self[6]
+
+    @battery.setter
+    def battery(self, value: float) -> None:
+        self[6] = float(value)
+
+    @property
+    def certainty(self) -> float:
+        return self[7]
+
+    @certainty.setter
+    def certainty(self, value: float) -> None:
+        self[7] = float(value)
 
 
 class Goal:
-    def __init__(self, *, name: str, vector: VectorDescription, action: Callable, reward: float):
+    def __init__(self, *, name: str, vector: EVector, action: Callable, reward: float):
         self.name = name
         self.vector = vector
         self.action = action
         self.reward = reward
 
     name: str
-    vector: VectorDescription
+    vector: EVector
     action: Callable
     reward: float
