@@ -17,6 +17,7 @@ class CameraDetection:
     object_id: int
     horizontal_position: float  # -1.0 (max left) to 1.0 (max right)
     distance: float
+    robot_sees_target: bool = False
 
 
 class CameraSensor(Sensor, Drawable):
@@ -41,7 +42,7 @@ class CameraSensor(Sensor, Drawable):
         origin = (robot_view.x, robot_view.y)
         heading = robot_view.heading
 
-        for object_type, object_id, target in self._iter_detectable_objects(world, robot):
+        for object_type, object_id, target, robot_sees_target in self._iter_detectable_objects(world, robot):
             dx = target[0] - origin[0]
             dy = target[1] - origin[1]
             distance = math.hypot(dx, dy)
@@ -65,6 +66,7 @@ class CameraSensor(Sensor, Drawable):
                     object_id=object_id,
                     horizontal_position=normalized_position,
                     distance=distance,
+                    robot_sees_target=robot_sees_target,
                 )
             )
 
@@ -113,10 +115,10 @@ class CameraSensor(Sensor, Drawable):
         for view in getattr(world, "views", []):
             if view.robot is robot:
                 continue
-            yield "robot", view.robot.robot_id, (view.x, view.y)
+            yield "robot", view.robot.robot_id, (view.x, view.y), bool(view.robot.vector.target_visible)
 
         for target in getattr(world, "targets", []):
-            yield "target", target.target_id, (target.x, target.y)
+            yield "target", target.target_id, (target.x, target.y), False
 
     def _is_occluded(self, origin: Point, target: Point, world) -> bool:
         for obstacle in world.obstacles:

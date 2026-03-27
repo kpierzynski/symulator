@@ -1,12 +1,12 @@
-from collections import deque
 import random
+from collections import deque
 
 from actuators.tower_led import TowerLed
 from core.actuator import Actuator
 from core.models import Float2, Float3, Goal, VectorDescription
 from core.sensor import Sensor
-from core.utils import fuzzy_similarity
 from core.subscriber import Subscriber, Event
+from core.utils import fuzzy_similarity
 from sensors.battery_level_sensor import BatteryLevelSensor
 from sensors.camera_sensor import CameraDetection, CameraSensor
 
@@ -22,9 +22,27 @@ class Robot(Subscriber):
         self.vector = VectorDescription([0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0])
         self.goals: list[Goal] = [
             Goal(
-                name="target_goal",
-                vector=VectorDescription([1, 0.2, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]),
-                action=self._follow_target,
+                name="target_in_sight",
+                vector=VectorDescription([1, 0.33, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]),
+                action=self.action_target_in_sight,
+                reward=1.0,
+            ),
+            Goal(
+                name="grouping",
+                vector=VectorDescription([0.5, 0.5, 1, 1, 0.5, 0.5, 0.5, 0.5]),
+                action=self.action_grouping,
+                reward=1.0,
+            ),
+            Goal(
+                name="not_stuck",
+                vector=VectorDescription([0.5, 0.5, 0.5, 0.5, 0.5, 0, 0.5, 0.5]),
+                action=self.action_not_stuck,
+                reward=1.0,
+            ),
+            Goal(
+                name="sure",
+                vector=VectorDescription([1, 0.5, 1, 0.5, 0.5, 0.5, 0.5, 1]),
+                action=self.action_sure,
                 reward=1.0,
             )
         ]
@@ -44,6 +62,7 @@ class Robot(Subscriber):
             assert isinstance(detections, list)
             nearest_target: CameraDetection | None = None
             nearest_robot: CameraDetection | None = None
+            neighbour_visible_target = False
 
             for detection in detections:
                 assert isinstance(detection, CameraDetection)
@@ -52,9 +71,8 @@ class Robot(Subscriber):
                     nearest_target = detection
                 elif nearest_robot is None and detection.object_type == "robot":
                     nearest_robot = detection
-
-                if nearest_target is not None and nearest_robot is not None:
-                    break
+                if detection.object_type == "robot" and detection.robot_sees_target:
+                    neighbour_visible_target = True
 
             target_visible = nearest_target is not None
             robot_visible = nearest_robot is not None
@@ -87,7 +105,7 @@ class Robot(Subscriber):
             self.vector.target_visible = target_visible
             self.vector.target_distance = Float2(target_distance)
             self.vector.neighbour_visible = robot_visible
-            self.vector.neighbour_visible_target = True
+            self.vector.neighbour_visible_target = neighbour_visible_target
             self.vector.neighbour_distance = Float3(robot_distance)
             self.vector.certainty = Float2(certainty)
 
@@ -107,10 +125,8 @@ class Robot(Subscriber):
 
         best_goal = self._select_best_goal()
 
-        if best_goal is not None and self._target_horizontal_position is not None:
-            best_goal.action(self._target_horizontal_position)
-        else:
-            self._update_random_walk(dt)
+        if best_goal is not None:
+            best_goal.action(horizontal_position=self._target_horizontal_position, dt=dt)
 
         for actuator in self.actuators:
             actuator.update(dt)
@@ -121,6 +137,11 @@ class Robot(Subscriber):
 
         for goal in self.goals:
             similarity = fuzzy_similarity(tuple(self.vector), tuple(goal.vector))
+
+            print(f"Similarity for goal: {goal.name} is: {similarity}.")
+            print(f"Current vec: {list(self.vector)}")
+            print(f"Goal vec: {list(goal.vector)}")
+            print()
             if similarity > best_similarity:
                 best_similarity = similarity
                 best_goal = goal
@@ -133,7 +154,11 @@ class Robot(Subscriber):
 
         return best_goal
 
-    def _follow_target(self, horizontal_position: float) -> None:
+    def action_target_in_sight(self, *args, **kwargs) -> None:
+        print("action_target_in_sight")
+        horizontal_position = kwargs.get("horizontal_position")
+        assert horizontal_position
+
         base_speed = 0.6
         turn_gain = 0.5
         left_motor = base_speed - (turn_gain * horizontal_position)
@@ -141,7 +166,32 @@ class Robot(Subscriber):
         self._set_motor_input("left_motor", left_motor)
         self._set_motor_input("right_motor", right_motor)
 
-    def _update_random_walk(self, dt: float) -> None:
+    def _set_motor_input(self, motor_name: str, value: float) -> None:
+        value = min(1.0, max(-1.0, value))
+        value = 0.0
+        for actuator in self.actuators:
+            if actuator.name == motor_name:
+                actuator.set_input(value)
+                return
+
+    def _sync_tower_led(self) -> None:
+        encoded_vector = self.vector.encode()
+        for actuator in self.actuators:
+            if isinstance(actuator, TowerLed):
+                actuator.set_input(encoded_vector)
+
+    def action_grouping(self, *args, **kwargs) -> None:
+        _ = args, kwargs
+        print("action_grouping")
+        pass
+
+    def action_not_stuck(self, *args, **kwargs) -> None:
+        print("action_not_stuck")
+        dt = kwargs.get("dt")
+        if dt is None and len(args) >= 1:
+            dt = args[0]
+        assert isinstance(dt, (int, float))
+
         self._random_walk_elapsed += dt
         if self._random_walk_elapsed < self._random_walk_interval:
             return
@@ -155,15 +205,12 @@ class Robot(Subscriber):
         self._set_motor_input("left_motor", left_motor)
         self._set_motor_input("right_motor", right_motor)
 
-    def _set_motor_input(self, motor_name: str, value: float) -> None:
-        value = min(1.0, max(-1.0, value))
-        for actuator in self.actuators:
-            if actuator.name == motor_name:
-                actuator.set_input(value)
-                return
+    def action_sure(self, *args, **kwargs) -> None:
+        _ = args, kwargs
+        print("action_sure")
+        pass
 
-    def _sync_tower_led(self) -> None:
-        encoded_vector = self.vector.encode()
-        for actuator in self.actuators:
-            if isinstance(actuator, TowerLed):
-                actuator.set_input(encoded_vector)
+    def action_charged(self, *args, **kwargs) -> None:
+        _ = args, kwargs
+        print("action_charged")
+        pass
