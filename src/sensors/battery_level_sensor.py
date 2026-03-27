@@ -1,14 +1,10 @@
 import random
 
-import pygame
-from pygame import Surface
-
 from core.event import Event
 from core.sensor import Sensor
-from view.drawable import Drawable
 
 
-class BatteryLevelSensor(Sensor, Drawable):
+class BatteryLevelSensor(Sensor):
     def __init__(
         self,
         *,
@@ -39,19 +35,6 @@ class BatteryLevelSensor(Sensor, Drawable):
             self._time_to_next_drop_s += self._sample_drop_interval()
 
         self.publish(Event[int](self._level_percent))
-
-    def update_draw(self, dt: float, world: object | None = None) -> None:
-        _ = dt, world
-
-    def draw(self, surface: Surface) -> None:
-        t = self._level_percent / 100.0
-        red = int(255 * (1.0 - t))
-        green = int(255 * t)
-        color = (red, green, 0)
-
-        cx = (surface.get_width() // 2) + 24
-        cy = (surface.get_height() // 2) - 24
-        pygame.draw.circle(surface, color, (cx, cy), 6)
 
     def _sample_drop_interval(self) -> float:
         return random.uniform(self._min_drop_interval_s, self._max_drop_interval_s)

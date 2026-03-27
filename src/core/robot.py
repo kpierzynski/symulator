@@ -1,63 +1,143 @@
+from collections import deque
 import random
 
 from core.actuator import Actuator
-from core.models import VectorDescription, Goal
+from core.models import Float2, Float3, Goal, VectorDescription
 from core.sensor import Sensor
+from core.utils import fuzzy_similarity
 from core.subscriber import Subscriber, Event
+from sensors.battery_level_sensor import BatteryLevelSensor
 from sensors.camera_sensor import CameraDetection, CameraSensor
 
 
 class Robot(Subscriber):
-    def message(self, sender: object, event: Event) -> None:
-        if isinstance(sender, CameraSensor):
-            detections = event.data
-            if not isinstance(detections, list) or not detections:
-                return
-            target = detections[0]
-            if not isinstance(target, CameraDetection):
-                return
-            self._follow_target(target.horizontal_position)
+    SIMILARITY_THRESHOLD = 0.55
 
     def __init__(self, robot_id: int, sensors: list[Sensor], actuators: list[Actuator]):
         self.robot_id = robot_id
         self.sensors = sensors
         self.actuators = actuators
-        self._target_seen_this_step = False
-        self._random_walk_interval = 1.2
-        self._random_walk_elapsed = self._random_walk_interval
 
-        self.vector = VectorDescription()
+        self.vector = VectorDescription([0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0])
         self.goals: list[Goal] = [
             Goal(
-                name="target",
-                vector=VectorDescription(
-                    [1, 0.2, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
-                ),
+                name="target_goal",
+                vector=VectorDescription([1, 0.2, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]),
                 action=self._follow_target,
-                reward=1.0
+                reward=1.0,
             )
         ]
+
+        self._target_horizontal_position: float | None = None
+        self._target_seen_history: deque[bool] = deque(maxlen=5)
+
+        self._random_walk_interval = 1.2
+        self._random_walk_elapsed = self._random_walk_interval
 
         for sensor in self.sensors:
             sensor.subscribe(self)
 
+    def message(self, sender: object, event: Event) -> None:
+        if isinstance(sender, CameraSensor):
+            detections = event.data
+            assert isinstance(detections, list)
+            nearest_target: CameraDetection | None = None
+            nearest_robot: CameraDetection | None = None
+
+            for detection in detections:
+                assert isinstance(detection, CameraDetection)
+
+                if nearest_target is None and detection.object_type == "target":
+                    nearest_target = detection
+                elif nearest_robot is None and detection.object_type == "robot":
+                    nearest_robot = detection
+
+                if nearest_target is not None and nearest_robot is not None:
+                    break
+
+            target_visible = nearest_target is not None
+            robot_visible = nearest_robot is not None
+            self._target_seen_history.append(target_visible)
+            self._target_horizontal_position = (
+                nearest_target.horizontal_position if nearest_target is not None else None
+            )
+
+            camera_range_px = float(sender.range_px)
+
+            target_distance = (
+                nearest_target.distance / camera_range_px if nearest_target is not None else 1.0
+            )
+            robot_distance = (
+                nearest_robot.distance / camera_range_px if nearest_robot is not None else 1.0
+            )
+
+            history = list(self._target_seen_history)
+            if len(history) >= 5 and all(history[-5:]):
+                certainty = 1.0
+            elif len(history) >= 3 and all(history[-3:]):
+                certainty = 2.0 / 3.0
+            elif robot_visible:
+                certainty = 2.0 / 3.0
+            elif len(history) >= 2 and any(history[-2:]):
+                certainty = 1.0 / 3.0
+            else:
+                certainty = 0.0
+
+            self.vector.target_visible = target_visible
+            self.vector.target_distance = Float2(target_distance)
+            self.vector.neighbour_visible = robot_visible
+            self.vector.neighbour_visible_target = True
+            self.vector.neighbour_distance = Float3(robot_distance)
+            self.vector.certainty = Float2(certainty)
+            return
+
+        if isinstance(sender, BatteryLevelSensor):
+            level = event.data
+            assert isinstance(level, (int, float))
+            level_norm = float(level) / 100.0
+            self.vector.battery = bool(level_norm > 0.0)
+
     def update(self, dt: float, world) -> None:
-        self._target_seen_this_step = False
+        self._target_horizontal_position = None
+
         for sensor in self.sensors:
             sensor.update(dt, world, self)
-        if not self._target_seen_this_step:
+
+        best_goal = self._select_best_goal()
+
+        if best_goal is not None and self._target_horizontal_position is not None:
+            best_goal.action(self._target_horizontal_position)
+        else:
             self._update_random_walk(dt)
+
         for actuator in self.actuators:
             actuator.update(dt)
 
+    def _select_best_goal(self) -> Goal | None:
+        best_goal: Goal | None = None
+        best_similarity = -1.0
+
+        for goal in self.goals:
+            similarity = fuzzy_similarity(tuple(self.vector), tuple(goal.vector))
+            if similarity > best_similarity:
+                best_similarity = similarity
+                best_goal = goal
+
+        if best_goal is None:
+            return None
+
+        if best_similarity < self.SIMILARITY_THRESHOLD:
+            return None
+
+        return best_goal
+
     def _follow_target(self, horizontal_position: float) -> None:
-        self._target_seen_this_step = True
         base_speed = 0.6
         turn_gain = 0.5
         left_motor = base_speed - (turn_gain * horizontal_position)
         right_motor = base_speed + (turn_gain * horizontal_position)
-        self._set_motor_input("left_motor", self._clamp_motor(left_motor))
-        self._set_motor_input("right_motor", self._clamp_motor(right_motor))
+        self._set_motor_input("left_motor", left_motor)
+        self._set_motor_input("right_motor", right_motor)
 
     def _update_random_walk(self, dt: float) -> None:
         self._random_walk_elapsed += dt
@@ -70,15 +150,11 @@ class Robot(Subscriber):
         turn_right = random.uniform(-0.7, 0.7)
         left_motor = base_speed - turn_left
         right_motor = base_speed - turn_right
-        self._set_motor_input("left_motor", self._clamp_motor(left_motor))
-        self._set_motor_input("right_motor", self._clamp_motor(right_motor))
+        self._set_motor_input("left_motor", left_motor)
+        self._set_motor_input("right_motor", right_motor)
 
     def _set_motor_input(self, motor_name: str, value: float) -> None:
         for actuator in self.actuators:
             if actuator.name == motor_name:
                 actuator.set_input(value)
                 return
-
-    @staticmethod
-    def _clamp_motor(value: float) -> float:
-        return max(-1.0, min(1.0, value))

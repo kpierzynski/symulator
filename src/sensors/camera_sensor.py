@@ -70,9 +70,8 @@ class CameraSensor(Sensor, Drawable):
 
             self._has_visible_object = True
 
-        if detections:
-            detections.sort(key=lambda detection: detection.distance)
-            self.publish(Event[list[CameraDetection]](detections))
+        detections.sort(key=lambda detection: detection.distance)
+        self.publish(Event[list[CameraDetection]](detections))
 
     def update_draw(self, dt: float, world: object | None = None) -> None:
         _ = dt, world
