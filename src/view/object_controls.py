@@ -58,7 +58,7 @@ class ObjectControls(IControls):
             manager=self.ui_manager,
             container=self.ui_window,
         )
-        self.ui_fields_panel = pygame_gui.elements.UIPanel(
+        self.ui_fields_scroll = pygame_gui.elements.UIScrollingContainer(
             relative_rect=pygame.Rect(
                 self._content_padding,
                 self._fields_panel_y,
@@ -67,6 +67,12 @@ class ObjectControls(IControls):
             ),
             manager=self.ui_manager,
             container=self.ui_window,
+            allow_scroll_x=False,
+            allow_scroll_y=True,
+        )
+        self._fields_container = self.ui_fields_scroll.get_container()
+        self.ui_fields_scroll.set_scrollable_area_dimensions(
+            (self._content_width, self._fields_panel_height),
         )
 
         self._selected: IInspectable | None = None
@@ -132,6 +138,9 @@ class ObjectControls(IControls):
         self._action_by_button_id = {}
 
         if self._selected is None:
+            self.ui_fields_scroll.set_scrollable_area_dimensions(
+                (self._content_width, self._fields_panel_height),
+            )
             return
 
         y = self._fields_inner_padding
@@ -147,7 +156,7 @@ class ObjectControls(IControls):
                 ),
                 text="Actions",
                 manager=self.ui_manager,
-                container=self.ui_fields_panel,
+                container=self._fields_container,
             )
             self._dynamic_labels.append(actions_label)
             y += self._row_height
@@ -162,7 +171,7 @@ class ObjectControls(IControls):
                     ),
                     text=action.label,
                     manager=self.ui_manager,
-                    container=self.ui_fields_panel,
+                    container=self._fields_container,
                 )
                 self._action_buttons.append(button)
                 self._action_by_button_id[id(button)] = action
@@ -181,7 +190,7 @@ class ObjectControls(IControls):
                 ),
                 text="Property",
                 manager=self.ui_manager,
-                container=self.ui_fields_panel,
+                container=self._fields_container,
             )
             header_value = pygame_gui.elements.UILabel(
                 relative_rect=pygame.Rect(
@@ -192,7 +201,7 @@ class ObjectControls(IControls):
                 ),
                 text="Value",
                 manager=self.ui_manager,
-                container=self.ui_fields_panel,
+                container=self._fields_container,
             )
             self._dynamic_labels.append(header_property)
             self._dynamic_labels.append(header_value)
@@ -208,7 +217,7 @@ class ObjectControls(IControls):
                     ),
                     text=f"{self._field_label(field_name)}:",
                     manager=self.ui_manager,
-                    container=self.ui_fields_panel,
+                    container=self._fields_container,
                 )
                 entry = pygame_gui.elements.UITextEntryLine(
                     relative_rect=pygame.Rect(
@@ -218,7 +227,7 @@ class ObjectControls(IControls):
                         self._field_height,
                     ),
                     manager=self.ui_manager,
-                    container=self.ui_fields_panel,
+                    container=self._fields_container,
                 )
                 self._field_labels.append(label)
                 self._field_entries[field_name] = entry
@@ -233,9 +242,14 @@ class ObjectControls(IControls):
                 ),
                 text="[NO MODIFIABLE PROPERTIES]",
                 manager=self.ui_manager,
-                container=self.ui_fields_panel,
+                container=self._fields_container,
             )
             self._dynamic_labels.append(empty_label)
+
+        scroll_height = max(self._fields_panel_height, y + self._fields_inner_padding)
+        self.ui_fields_scroll.set_scrollable_area_dimensions(
+            (self._content_width, scroll_height),
+        )
 
     def _refresh_selected_ui(self, force: bool) -> None:
         if self._selected is None:
@@ -250,7 +264,7 @@ class ObjectControls(IControls):
             entry = self._field_entries.get(field_name)
             if entry is None:
                 continue
-            self._set_entry_text(entry, f"{value:.2f}", force)
+            self._set_entry_text(entry, self._format_field_value(value), force)
 
     def _commit_focused_entry(self) -> None:
         if self._focused_entry is not None:
@@ -298,6 +312,12 @@ class ObjectControls(IControls):
     @staticmethod
     def _field_label(field_name: str) -> str:
         return field_name.replace("_", " ").title()
+
+    @staticmethod
+    def _format_field_value(value: object) -> str:
+        if isinstance(value, (int, float)):
+            return f"{float(value):.2f}"
+        return str(value)
 
     @staticmethod
     def _parse_float(text: str) -> float | None:

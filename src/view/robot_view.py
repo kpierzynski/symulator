@@ -120,6 +120,7 @@ class RobotView(Drawable, ICollidable, IInspectable, IPicture):
             "heading": self.heading,
             "left_motor": left,
             "right_motor": right,
+            "vector": str(list(self.robot.vector)),
         }
 
     def set_numeric_field(self, name: str, value: float) -> None:

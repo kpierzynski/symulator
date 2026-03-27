@@ -1,6 +1,3 @@
-from random import randint as rnd
-from time import time
-
 import pygame
 from pygame import Surface
 
@@ -19,8 +16,6 @@ class TowerLed(Actuator[int], Drawable):
 
     def __init__(self, name: str) -> None:
         super().__init__(name)
-
-        self.last_time_change: float = 0
 
         assert self.LENGTH > 0
         assert len(self.AVAILABLE_COLORS) > 0
@@ -74,7 +69,4 @@ class TowerLed(Actuator[int], Drawable):
         return
 
     def update(self, dt: float) -> None:
-
-        if time() - self.last_time_change > 1:
-            self.set_input(rnd(0, len(self.AVAILABLE_COLORS) ** self.LENGTH))
-            self.last_time_change = time()
+        _ = dt

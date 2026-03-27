@@ -1,6 +1,7 @@
 from collections import deque
 import random
 
+from actuators.tower_led import TowerLed
 from core.actuator import Actuator
 from core.models import Float2, Float3, Goal, VectorDescription
 from core.sensor import Sensor
@@ -89,13 +90,14 @@ class Robot(Subscriber):
             self.vector.neighbour_visible_target = True
             self.vector.neighbour_distance = Float3(robot_distance)
             self.vector.certainty = Float2(certainty)
-            return
 
-        if isinstance(sender, BatteryLevelSensor):
+        elif isinstance(sender, BatteryLevelSensor):
             level = event.data
             assert isinstance(level, (int, float))
             level_norm = float(level) / 100.0
             self.vector.battery = bool(level_norm > 0.0)
+
+        self._sync_tower_led()
 
     def update(self, dt: float, world) -> None:
         self._target_horizontal_position = None
@@ -154,7 +156,14 @@ class Robot(Subscriber):
         self._set_motor_input("right_motor", right_motor)
 
     def _set_motor_input(self, motor_name: str, value: float) -> None:
+        value = min(1.0, max(0.0, value))
         for actuator in self.actuators:
             if actuator.name == motor_name:
                 actuator.set_input(value)
                 return
+
+    def _sync_tower_led(self) -> None:
+        encoded_vector = self.vector.encode()
+        for actuator in self.actuators:
+            if isinstance(actuator, TowerLed):
+                actuator.set_input(encoded_vector)

@@ -112,6 +112,54 @@ class VectorDescription:
         self.battery = bool(vector[6])
         self.certainty = Float2(vector[7])
 
+    def encode(self) -> int:
+        encoded = 0
+        shift = 0
+        field_types = get_type_hints(type(self))
+
+        for field_name, field_type in field_types.items():
+            field_value = getattr(self, field_name)
+
+            if field_type is bool:
+                raw = 1 if bool(field_value) else 0
+                nbits = 1
+            elif field_type is Float2:
+                raw = field_value.bits if isinstance(field_value, Float2) else Float2(field_value).bits
+                nbits = Float2.nbits
+            elif field_type is Float3:
+                raw = field_value.bits if isinstance(field_value, Float3) else Float3(field_value).bits
+                nbits = Float3.nbits
+            else:
+                assert False
+
+            encoded |= raw << shift
+            shift += nbits
+
+        return encoded
+
+    def decode(self, encoded: int) -> None:
+        assert encoded >= 0
+        assert encoded < (1 << VectorDescription.bits_required())
+
+        shift = 0
+        field_types = get_type_hints(type(self))
+
+        for field_name, field_type in field_types.items():
+            if field_type is bool:
+                raw = (encoded >> shift) & 0b1
+                setattr(self, field_name, bool(raw))
+                shift += 1
+            elif field_type is Float2:
+                raw = (encoded >> shift) & 0b11
+                setattr(self, field_name, Float2(raw / ((1 << Float2.nbits) - 1)))
+                shift += Float2.nbits
+            elif field_type is Float3:
+                raw = (encoded >> shift) & 0b111
+                setattr(self, field_name, Float3(raw / ((1 << Float3.nbits) - 1)))
+                shift += Float3.nbits
+            else:
+                assert False
+
     target_visible: bool = False
     target_distance: Float2 = Float2(1)
     neighbour_visible: bool = False
