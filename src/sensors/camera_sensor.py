@@ -28,11 +28,9 @@ class CameraSensor(Sensor, Drawable):
         super().__init__("CameraSensor")
         self.angle_deg = angle_deg
         self.range_px = range_px
-        self._has_visible_object = False
 
     def update(self, dt: float, world, robot) -> None:
         _ = dt
-        self._has_visible_object = False
         detections: list[CameraDetection] = []
 
         robot_view = self._find_robot_view(world, robot)
@@ -70,8 +68,6 @@ class CameraSensor(Sensor, Drawable):
                 )
             )
 
-            self._has_visible_object = True
-
         detections.sort(key=lambda detection: detection.distance)
         self.publish(Event[list[CameraDetection]](detections))
 
@@ -96,8 +92,8 @@ class CameraSensor(Sensor, Drawable):
             arc_points.append((x, y))
 
         points: list[tuple[float, float]] = [(camera_x, camera_y), *arc_points]
-        fill_color = (80, 220, 120, 48) if self._has_visible_object else (80, 200, 255, 48)
-        line_color = (120, 255, 170, 180) if self._has_visible_object else (120, 220, 255, 180)
+        fill_color = (80, 200, 255, 48)
+        line_color = (120, 220, 255, 180)
         pygame.draw.polygon(surface, fill_color, points)
         pygame.draw.lines(surface, line_color, False, arc_points, 1)
         pygame.draw.line(surface, line_color, (camera_x, camera_y), arc_points[0], 1)
