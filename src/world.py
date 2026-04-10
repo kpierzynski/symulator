@@ -53,6 +53,8 @@ class World:
         self.camera = Camera(self.world_size, self.size)
         self._panning = False
         self._last_mouse_pos: tuple[int, int] | None = None
+        self._dragged_robot: RobotView | None = None
+        self._drag_offset: tuple[float, float] = (0.0, 0.0)
 
     def add_robot(self, view: RobotView) -> None:
         self.views.append(view)
@@ -68,6 +70,8 @@ class World:
 
     def update(self, dt: float) -> None:
         for view in self.views:
+            if view is self._dragged_robot:
+                continue
             prev_pose = (view.x, view.y, view.heading)
             view.update_draw(dt, self)
             if self._collides_with_any(view):
@@ -114,16 +118,31 @@ class World:
                             if isinstance(picked, IInspectable):
                                 inspectable = picked
                             self.controls_panel.set_selected_object(inspectable)
-                            if picked is None:
+                            if isinstance(picked, RobotView):
+                                self._dragged_robot = picked
+                                self._drag_offset = (
+                                    picked.x - world_pos[0],
+                                    picked.y - world_pos[1],
+                                )
+                                self._panning = False
+                                self._last_mouse_pos = None
+                            elif picked is None:
                                 self._panning = True
                                 self._last_mouse_pos = event.pos
+                                self._dragged_robot = None
                             else:
                                 self._panning = False
                                 self._last_mouse_pos = None
+                                self._dragged_robot = None
                 elif event.type == pygame.MOUSEBUTTONUP:
                     if event.button == 1:
                         self._panning = False
                         self._last_mouse_pos = None
+                        self._dragged_robot = None
+                elif event.type == pygame.MOUSEMOTION and self._dragged_robot is not None:
+                    world_pos = self._screen_to_world(event.pos)
+                    self._dragged_robot.x = world_pos[0] + self._drag_offset[0]
+                    self._dragged_robot.y = world_pos[1] + self._drag_offset[1]
                 elif event.type == pygame.MOUSEMOTION and self._panning:
                     if self._last_mouse_pos is not None:
                         dx = event.pos[0] - self._last_mouse_pos[0]
