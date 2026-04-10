@@ -22,7 +22,7 @@ class IInspectable(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def get_numeric_fields(self) -> dict[str, float]:
+    def get_fields(self) -> dict[str, float | str]:
         raise NotImplementedError
 
     @abstractmethod

@@ -35,6 +35,17 @@ class World:
         world_height = int(world_cfg.get("height"))
         self.world_size = (world_width, world_height)
 
+        marker_cfg = config.get("robot_marker")
+        marker_color = marker_cfg.get("color")
+        self._robot_marker_color = (
+            int(marker_color[0]),
+            int(marker_color[1]),
+            int(marker_color[2]),
+        )
+        self._robot_marker_radius = int(marker_cfg.get("radius", 42))
+        self._robot_marker_selected_width = int(marker_cfg.get("selected_width", 1))
+        self._robot_marker_drag_width = int(marker_cfg.get("drag_width", 4))
+
         pygame.init()
         self.screen = pygame.display.set_mode(self.size, pygame.RESIZABLE)
         self.clock = pygame.time.Clock()
@@ -54,6 +65,7 @@ class World:
         self._panning = False
         self._last_mouse_pos: tuple[int, int] | None = None
         self._dragged_robot: RobotView | None = None
+        self._selected_robot: RobotView | None = None
         self._drag_offset: tuple[float, float] = (0.0, 0.0)
 
     def add_robot(self, view: RobotView) -> None:
@@ -86,6 +98,7 @@ class World:
             target.draw(self.world_surface)
         for view in self.views:
             view.draw(self.world_surface)
+            self._draw_robot_marker(view)
 
         view_rect = self.camera.get_view_rect()
         view_rect.clamp_ip(self.world_surface.get_rect())
@@ -119,6 +132,7 @@ class World:
                                 inspectable = picked
                             self.controls_panel.set_selected_object(inspectable)
                             if isinstance(picked, RobotView):
+                                self._selected_robot = picked
                                 self._dragged_robot = picked
                                 self._drag_offset = (
                                     picked.x - world_pos[0],
@@ -127,10 +141,12 @@ class World:
                                 self._panning = False
                                 self._last_mouse_pos = None
                             elif picked is None:
+                                self._selected_robot = None
                                 self._panning = True
                                 self._last_mouse_pos = event.pos
                                 self._dragged_robot = None
                             else:
+                                self._selected_robot = None
                                 self._panning = False
                                 self._last_mouse_pos = None
                                 self._dragged_robot = None
@@ -238,3 +254,19 @@ class World:
             for x in range(0, size[0], tile_width):
                 background.blit(texture, (x, y))
         return background
+
+    def _draw_robot_marker(self, view: RobotView) -> None:
+        if view is not self._selected_robot:
+            return
+        width = (
+            self._robot_marker_drag_width
+            if view is self._dragged_robot
+            else self._robot_marker_selected_width
+        )
+        pygame.draw.circle(
+            self.world_surface,
+            self._robot_marker_color,
+            (int(view.x), int(view.y)),
+            self._robot_marker_radius,
+            width,
+        )

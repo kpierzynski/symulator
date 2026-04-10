@@ -63,7 +63,7 @@ class ObstacleView(Drawable, ICollidable, IInspectable, IPicture):
     def get_display_name(self) -> str:
         return f"Obstacle {self.obstacle_id}"
 
-    def get_numeric_fields(self) -> dict[str, float]:
+    def get_fields(self) -> dict[str, float | str]:
         return {"x": self.x, "y": self.y}
 
     def set_numeric_field(self, name: str, value: float) -> None:

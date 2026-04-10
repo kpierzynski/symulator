@@ -18,6 +18,8 @@ class Robot(Subscriber):
         self.robot_id = robot_id
         self.sensors = sensors
         self.actuators = actuators
+        self.current_action_name = ""
+        self._movement_enabled = True
 
         self.vector = EVector([0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0])
         self.goals: list[Goal] = [
@@ -48,6 +50,7 @@ class Robot(Subscriber):
         ]
 
         self._target_horizontal_position: float | None = None
+        self._neighbour_horizontal_position: float | None = None
         self._target_seen_history: deque[bool] = deque(maxlen=5)
 
         self._random_walk_interval = 1.2
@@ -79,6 +82,9 @@ class Robot(Subscriber):
             self._target_seen_history.append(target_visible)
             self._target_horizontal_position = (
                 nearest_target.horizontal_position if nearest_target is not None else None
+            )
+            self._neighbour_horizontal_position = (
+                nearest_robot.horizontal_position if nearest_robot is not None else None
             )
 
             camera_range_px = float(sender.range_px)
@@ -119,6 +125,7 @@ class Robot(Subscriber):
 
     def update(self, dt: float, world) -> None:
         self._target_horizontal_position = None
+        self._neighbour_horizontal_position = None
 
         for sensor in self.sensors:
             sensor.update(dt, world, self)
@@ -126,7 +133,14 @@ class Robot(Subscriber):
         best_goal = self._select_best_goal()
 
         if best_goal is not None:
-            best_goal.action(horizontal_position=self._target_horizontal_position, dt=dt)
+            self.current_action_name = best_goal.name
+            best_goal.action(
+                horizontal_position=self._target_horizontal_position,
+                neighbour_horizontal_position=self._neighbour_horizontal_position,
+                dt=dt,
+            )
+        else:
+            self.current_action_name = ""
 
         for actuator in self.actuators:
             actuator.update(dt)
@@ -138,10 +152,6 @@ class Robot(Subscriber):
         for goal in self.goals:
             similarity = fuzzy_similarity(tuple(self.vector), tuple(goal.vector))
 
-            print(f"Similarity for goal: {goal.name} is: {similarity}.")
-            print(f"Current vec: {list(self.vector)}")
-            print(f"Goal vec: {list(goal.vector)}")
-            print()
             if similarity > best_similarity:
                 best_similarity = similarity
                 best_goal = goal
@@ -157,7 +167,7 @@ class Robot(Subscriber):
     def action_target_in_sight(self, *args, **kwargs) -> None:
         print("action_target_in_sight")
         horizontal_position = kwargs.get("horizontal_position")
-        assert horizontal_position
+        assert horizontal_position is not None
 
         base_speed = 0.6
         turn_gain = 0.5
@@ -167,11 +177,25 @@ class Robot(Subscriber):
         self._set_motor_input("right_motor", right_motor)
 
     def _set_motor_input(self, motor_name: str, value: float) -> None:
+        if not self._movement_enabled:
+            value = 0.0
         value = min(1.0, max(-1.0, value))
         for actuator in self.actuators:
             if actuator.name == motor_name:
                 actuator.set_input(value)
                 return
+
+    def is_movement_enabled(self) -> bool:
+        return self._movement_enabled
+
+    def set_movement_enabled(self, enabled: bool) -> None:
+        self._movement_enabled = enabled
+        if not enabled:
+            self._set_motor_input("left_motor", 0.0)
+            self._set_motor_input("right_motor", 0.0)
+
+    def toggle_movement_enabled(self) -> None:
+        self.set_movement_enabled(not self._movement_enabled)
 
     def _sync_tower_led(self) -> None:
         encoded_vector = self.vector.encode()
@@ -180,9 +204,25 @@ class Robot(Subscriber):
                 actuator.set_input(encoded_vector)
 
     def action_grouping(self, *args, **kwargs) -> None:
-        _ = args, kwargs
+        _ = args
         print("action_grouping")
-        pass
+        horizontal_position = kwargs.get("neighbour_horizontal_position")
+        if horizontal_position is None:
+            self._set_motor_input("left_motor", 0.0)
+            self._set_motor_input("right_motor", 0.0)
+            return
+
+        if self.vector.neighbour_distance <= 0.2:
+            self._set_motor_input("left_motor", 0.0)
+            self._set_motor_input("right_motor", 0.0)
+            return
+
+        base_speed = 0.5
+        turn_gain = 0.5
+        left_motor = base_speed - (turn_gain * horizontal_position)
+        right_motor = base_speed + (turn_gain * horizontal_position)
+        self._set_motor_input("left_motor", left_motor)
+        self._set_motor_input("right_motor", right_motor)
 
     def action_not_stuck(self, *args, **kwargs) -> None:
         print("action_not_stuck")

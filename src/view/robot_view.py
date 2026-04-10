@@ -33,6 +33,7 @@ class RobotView(Drawable, ICollidable, IInspectable, IPicture):
             (self.ACTUATOR_LAYER_SIZE, self.ACTUATOR_LAYER_SIZE),
             pygame.SRCALPHA,
         )
+        self._label_font = pygame.font.Font(None, 20)
 
         IPicture.__init__(
             self,
@@ -88,11 +89,20 @@ class RobotView(Drawable, ICollidable, IInspectable, IPicture):
         rotated_rect = rotated_layer.get_rect(center=center)
         surface.blit(rotated_layer, rotated_rect.topleft)
 
+        action_text = self.robot.current_action_name
+        if action_text:
+            action_label = self._label_font.render(action_text, True, (255, 255, 255))
+            surface.blit(action_label, (int(self.x + 26), int(self.y - 30)))
+
     def _get_motor_input(self, name: str) -> float:
+        if not self.robot.is_movement_enabled():
+            return 0.0
+
         for actuator in self.robot.actuators:
             if actuator.name == name:
                 value = actuator.get_input()
                 return float(value) if value is not None else 0.0
+
         return 0.0
 
     def get_polygons(self) -> list[list[tuple[float, float]]]:
@@ -111,7 +121,7 @@ class RobotView(Drawable, ICollidable, IInspectable, IPicture):
     def get_display_name(self) -> str:
         return f"Robot {self.robot.robot_id}"
 
-    def get_numeric_fields(self) -> dict[str, float]:
+    def get_fields(self) -> dict[str, float | str]:
         left = self._get_motor_input("left_motor")
         right = self._get_motor_input("right_motor")
         return {
@@ -151,6 +161,11 @@ class RobotView(Drawable, ICollidable, IInspectable, IPicture):
                 action_id="start_motors",
                 label="Start motors",
                 callback=self._start_motors
+            ),
+            InspectableAction(
+                action_id="toggle_movement",
+                label="Disable movement" if self.robot.is_movement_enabled() else "Enable movement",
+                callback=self._toggle_movement,
             )
         ]
 
@@ -166,3 +181,6 @@ class RobotView(Drawable, ICollidable, IInspectable, IPicture):
     def _stop_motors(self) -> None:
         self._set_motor_input("left_motor", 0.0)
         self._set_motor_input("right_motor", 0.0)
+
+    def _toggle_movement(self) -> None:
+        self.robot.toggle_movement_enabled()

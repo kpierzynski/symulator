@@ -4,6 +4,11 @@ window:
 world:
   width: 5000
   height: 5000
+robot_marker:
+  color: [255, 188, 64]
+  radius: 42
+  selected_width: 2
+  drag_width: 5
 fps: 24
 background:
   color: [30,30,30]

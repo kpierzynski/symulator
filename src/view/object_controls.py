@@ -179,7 +179,7 @@ class ObjectControls(IControls):
 
             y += self._row_gap
 
-        fields = self._selected.get_numeric_fields()
+        fields = self._selected.get_fields()
         if fields:
             header_property = pygame_gui.elements.UILabel(
                 relative_rect=pygame.Rect(
@@ -259,7 +259,7 @@ class ObjectControls(IControls):
             return
 
         self.ui_selected_label.set_text(f"[SELECTED: {self._selected.get_display_name()}]")
-        fields = self._selected.get_numeric_fields()
+        fields = self._selected.get_fields()
         for field_name, value in fields.items():
             entry = self._field_entries.get(field_name)
             if entry is None:
