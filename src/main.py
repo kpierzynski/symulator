@@ -7,8 +7,7 @@ from world import World
 
 
 def main() -> None:
-    config_path = Path(__file__).with_name("config.yaml")
-    world = World(str(config_path))
+    world = World()
 
     wall_thickness = 40.0
     wall_margin = 40.0

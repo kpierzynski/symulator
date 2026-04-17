@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pygame
-import yaml
+from config import config
 
 from view.camera import Camera
 from view.collidable import ICollidable
@@ -16,26 +16,26 @@ from view.world_controls_panel import WorldControlsPanel
 class World:
     BG_TEXTURE_PATH = Path(__file__).resolve().parent / "assets" / "bg.png"
 
-    def __init__(self, config_path: str):
-        config = self._load_config(config_path)
+    def __init__(self):
+        cfg = config
 
-        window_cfg = config.get("window")
+        window_cfg = cfg.get("window")
         width = int(window_cfg.get("width"))
         height = int(window_cfg.get("height"))
 
         self.size = (width, height)
-        self.fps = int(config.get("fps"))
+        self.fps = int(cfg.get("fps"))
 
-        background_cfg = config.get("background", {})
+        background_cfg = cfg.get("background")
         color = background_cfg.get("color", [0, 0, 0])
         self.background_color = (int(color[0]), int(color[1]), int(color[2]))
 
-        world_cfg = config.get("world")
+        world_cfg = cfg.get("world")
         world_width = int(world_cfg.get("width"))
         world_height = int(world_cfg.get("height"))
         self.world_size = (world_width, world_height)
 
-        marker_cfg = config.get("robot_marker")
+        marker_cfg = cfg.get("robot_marker")
         marker_color = marker_cfg.get("color")
         self._robot_marker_color = (
             int(marker_color[0]),
@@ -51,10 +51,7 @@ class World:
         self.clock = pygame.time.Clock()
         self.world_surface = pygame.Surface(self.world_size)
         self.background_surface = self._build_repeating_background(self.world_size)
-        controls_panel_cfg = config.get("controls_panel")
-        if not isinstance(controls_panel_cfg, dict):
-            raise ValueError("Missing or invalid 'controls_panel' section in config.")
-        self.controls_panel = WorldControlsPanel(self.size, controls_panel_cfg)
+        self.controls_panel = WorldControlsPanel(self.size)
 
         self.views: list[RobotView] = []
         self.selectables: list[ICollidable] = []
@@ -130,7 +127,7 @@ class World:
                             inspectable: IInspectable | None = None
                             if isinstance(picked, IInspectable):
                                 inspectable = picked
-                            self.controls_panel.set_selected_object(inspectable)
+                            self.controls_panel.open_object_controls(inspectable, event.pos)
                             if isinstance(picked, RobotView):
                                 self._selected_robot = picked
                                 self._dragged_robot = picked
@@ -205,12 +202,6 @@ class World:
                 if CollisionSystem.is_colliding(view, obstacle):
                     return True
         return False
-
-    @staticmethod
-    def _load_config(config_path: str) -> dict[str, str | float | dict | list]:
-        with open(config_path, "r", encoding="utf-8") as handle:
-            config = yaml.safe_load(handle) or {}
-        return config
 
     def _screen_to_world(self, pos: tuple[int, int]) -> tuple[float, float]:
         view_rect = self.camera.get_view_rect()

@@ -61,8 +61,13 @@ class IControls(ABC):
                     "normal_text": text,
                 },
                 "misc": {
-                    "enable_close_button": 0,
+                    "enable_close_button": 1,
                 },
+            },
+            "window.#main_controls_window": {
+                "misc": {
+                    "enable_close_button": 0,
+                }
             },
             "panel": {
                 "colours": {

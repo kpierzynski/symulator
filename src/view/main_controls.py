@@ -1,18 +1,22 @@
 import pygame
 import pygame_gui
 
+from config import config
 from view.icontrols import IControls
 
 
 class MainControls(IControls):
-    def __init__(self, ui_manager: pygame_gui.UIManager, config: dict[str, object]):
-        self._window_x = int(config["padding_x"])
-        self._window_y = int(config["padding_y"])
-        self._window_width = int(config["width"])
-        self._content_padding = int(config["content_padding"])
-        self._label_width = int(config["label_width"])
-        self._row_height = int(config["row_height"])
-        self._row_gap = int(config["row_gap"])
+    def __init__(self, ui_manager: pygame_gui.UIManager):
+        controls_panel_cfg = config.get("controls_panel")
+        assert isinstance(controls_panel_cfg, dict)
+
+        self._window_x = int(controls_panel_cfg["padding_x"])
+        self._window_y = int(controls_panel_cfg["padding_y"])
+        self._window_width = int(controls_panel_cfg["width"])
+        self._content_padding = int(controls_panel_cfg["content_padding"])
+        self._label_width = int(controls_panel_cfg["label_width"])
+        self._row_height = int(controls_panel_cfg["row_height"])
+        self._row_gap = int(controls_panel_cfg["row_gap"])
 
         self._window_height = (
             (self._content_padding * 2)
@@ -36,6 +40,7 @@ class MainControls(IControls):
             ),
             manager=self.ui_manager,
             window_display_title="World Controls",
+            object_id="#main_controls_window",
         )
         self.ui_obstacles_label = pygame_gui.elements.UILabel(
             relative_rect=pygame.Rect(

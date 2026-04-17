@@ -2,6 +2,7 @@ import random
 from collections import deque
 
 from actuators.tower_led import TowerLed
+from config import config
 from core.actuator import Actuator
 from core.models import EVector, Goal
 from core.sensor import Sensor
@@ -12,14 +13,17 @@ from sensors.camera_sensor import CameraDetection, CameraSensor
 
 
 class Robot(Subscriber):
-    SIMILARITY_THRESHOLD = 0.55
-
     def __init__(self, robot_id: int, sensors: list[Sensor], actuators: list[Actuator]):
         self.robot_id = robot_id
         self.sensors = sensors
         self.actuators = actuators
         self.current_action_name = ""
         self._movement_enabled = True
+        thresholds = config.get("thresholds") or {}
+        assert isinstance(thresholds, dict)
+        self._similarity_threshold = float(thresholds.get("similarity_threshold", 0.55))
+        self._state_change_limit = float(thresholds.get("state_change_limit", 0.2))
+        self._novelty_threshold = float(thresholds.get("novelty_threshold", 0.8))
 
         self.vector = EVector([0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0])
         self.goals: list[Goal] = [
@@ -159,10 +163,21 @@ class Robot(Subscriber):
         if best_goal is None:
             return None
 
-        if best_similarity < self.SIMILARITY_THRESHOLD:
+        if best_similarity < self._similarity_threshold:
             return None
 
         return best_goal
+
+    @staticmethod
+    def has_significant_state_change(
+        previous_vector: EVector,
+        current_vector: EVector,
+        state_change_limit: float,
+    ) -> bool:
+        for previous, current in zip(previous_vector, current_vector):
+            if abs(current - previous) > state_change_limit:
+                return True
+        return False
 
     def action_target_in_sight(self, *args, **kwargs) -> None:
         print("action_target_in_sight")

@@ -1,27 +1,31 @@
 import pygame
 import pygame_gui
 
+from config import config
 from view.icontrols import IControls
 from view.inspectable import IInspectable, InspectableAction
 
 
-class ObjectControls(IControls):
+class ObjectControlsWindow(IControls):
     def __init__(
         self,
         ui_manager: pygame_gui.UIManager,
-        config: dict[str, object],
-        window_y: int,
+        selected: IInspectable,
+        position: tuple[int, int],
     ):
-        self._window_x = int(config["padding_x"])
-        self._window_y = window_y
-        self._window_width = int(config["width"])
-        self._window_height = int(config["height"])
-        self._title = str(config["title"])
+        controls_panel_cfg = config.get("controls_panel")
+        assert isinstance(controls_panel_cfg, dict)
 
-        self._content_padding = int(config["content_padding"])
-        self._label_width = int(config["label_width"])
-        self._row_height = int(config["row_height"])
-        self._row_gap = int(config["row_gap"])
+        self._selected = selected
+        self._window_x = int(position[0])
+        self._window_y = int(position[1])
+        self._window_width = int(controls_panel_cfg["width"])
+        self._window_height = int(controls_panel_cfg["height"])
+
+        self._content_padding = int(controls_panel_cfg["content_padding"])
+        self._label_width = int(controls_panel_cfg["label_width"])
+        self._row_height = int(controls_panel_cfg["row_height"])
+        self._row_gap = int(controls_panel_cfg["row_gap"])
 
         self._content_width = self._window_width - (self._content_padding * 2)
         self._field_height = max(22, self._row_height - 6)
@@ -36,7 +40,6 @@ class ObjectControls(IControls):
         )
 
         self.ui_manager = ui_manager
-
         self.ui_window = pygame_gui.elements.UIWindow(
             rect=pygame.Rect(
                 self._window_x,
@@ -45,7 +48,8 @@ class ObjectControls(IControls):
                 self._window_height,
             ),
             manager=self.ui_manager,
-            window_display_title=self._title,
+            window_display_title=f"Object: {self._selected.get_display_name()}",
+            object_id="#object_controls_window",
         )
         self.ui_selected_label = pygame_gui.elements.UILabel(
             relative_rect=pygame.Rect(
@@ -54,7 +58,7 @@ class ObjectControls(IControls):
                 self._content_width,
                 self._row_height,
             ),
-            text="[SELECT OBJECT TO VIEW]",
+            text=f"[SELECTED: {self._selected.get_display_name()}]",
             manager=self.ui_manager,
             container=self.ui_window,
         )
@@ -75,21 +79,22 @@ class ObjectControls(IControls):
             (self._content_width, self._fields_panel_height),
         )
 
-        self._selected: IInspectable | None = None
         self._focused_entry: pygame_gui.elements.UITextEntryLine | None = None
         self._field_labels: list[pygame_gui.elements.UILabel] = []
         self._field_entries: dict[str, pygame_gui.elements.UITextEntryLine] = {}
         self._action_buttons: list[pygame_gui.elements.UIButton] = []
         self._action_by_button_id: dict[int, InspectableAction] = {}
         self._dynamic_labels: list[pygame_gui.elements.UILabel] = []
-        self._refresh_selected_ui(force=True)
-
-    def set_selected_object(self, obj: IInspectable | None) -> None:
-        self._commit_focused_entry()
-        self._selected = obj
-        self._focused_entry = None
         self._rebuild_content()
-        self._refresh_selected_ui(force=True)
+        self._refresh_ui(force=True)
+
+    @property
+    def inspectable_id(self) -> str:
+        return self._selected.get_inspectable_id()
+
+    def focus(self) -> None:
+        if hasattr(self.ui_window, "focus"):
+            self.ui_window.focus()
 
     def process_event(self, event: pygame.event.Event) -> None:
         if event.type == pygame_gui.UI_BUTTON_PRESSED:
@@ -98,7 +103,7 @@ class ObjectControls(IControls):
                 self._commit_focused_entry()
                 action.execute()
                 self._rebuild_content()
-                self._refresh_selected_ui(force=True)
+                self._refresh_ui(force=True)
                 return
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             clicked_entry = self._entry_at_pos(event.pos)
@@ -109,17 +114,20 @@ class ObjectControls(IControls):
             self._commit_entry(event.ui_element)
             if event.ui_element == self._focused_entry:
                 self._focused_entry = None
-            self._refresh_selected_ui(force=True)
+            self._refresh_ui(force=True)
 
     def update(self, dt: float) -> None:
         _ = dt
-        self._refresh_selected_ui(force=False)
+        self._refresh_ui(force=False)
 
     def draw(self, surface: pygame.Surface) -> None:
         _ = surface
 
     def is_mouse_over(self, pos: tuple[int, int]) -> bool:
         return self.ui_window.get_abs_rect().collidepoint(pos)
+
+    def is_closed_by(self, event: pygame.event.Event) -> bool:
+        return event.type == pygame_gui.UI_WINDOW_CLOSE and event.ui_element == self.ui_window
 
     def _rebuild_content(self) -> None:
         for label in self._dynamic_labels:
@@ -136,12 +144,6 @@ class ObjectControls(IControls):
         self._field_entries = {}
         self._action_buttons = []
         self._action_by_button_id = {}
-
-        if self._selected is None:
-            self.ui_fields_scroll.set_scrollable_area_dimensions(
-                (self._content_width, self._fields_panel_height),
-            )
-            return
 
         y = self._fields_inner_padding
 
@@ -251,13 +253,7 @@ class ObjectControls(IControls):
             (self._content_width, scroll_height),
         )
 
-    def _refresh_selected_ui(self, force: bool) -> None:
-        if self._selected is None:
-            self.ui_selected_label.set_text("[SELECT OBJECT TO VIEW]")
-            for entry in self._field_entries.values():
-                self._set_entry_text(entry, "", force)
-            return
-
+    def _refresh_ui(self, force: bool) -> None:
         self.ui_selected_label.set_text(f"[SELECTED: {self._selected.get_display_name()}]")
         fields = self._selected.get_fields()
         for field_name, value in fields.items():
@@ -271,8 +267,6 @@ class ObjectControls(IControls):
             self._commit_entry(self._focused_entry)
 
     def _commit_entry(self, ui_element: object) -> None:
-        if self._selected is None:
-            return
         field_name = self._field_for_entry(ui_element)
         if field_name is None:
             return
@@ -280,7 +274,6 @@ class ObjectControls(IControls):
         value = self._parse_float(entry.get_text())
         if value is None:
             return
-
         self._selected.set_numeric_field(field_name, value)
 
     def _field_for_entry(self, entry_obj: object) -> str | None:
