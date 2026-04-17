@@ -19,7 +19,7 @@ class Robot(Subscriber):
         self.actuators = actuators
         self.current_action_name = ""
         self._movement_enabled = True
-        thresholds = config.get("thresholds") or {}
+        thresholds = config.get("thresholds")
         assert isinstance(thresholds, dict)
         self._similarity_threshold = float(thresholds.get("similarity_threshold", 0.55))
         self._state_change_limit = float(thresholds.get("state_change_limit", 0.2))
@@ -52,6 +52,7 @@ class Robot(Subscriber):
                 reward=1.0,
             )
         ]
+        self.experience: list[Goal] = []
 
         self._target_horizontal_position: float | None = None
         self._neighbour_horizontal_position: float | None = None
@@ -153,7 +154,7 @@ class Robot(Subscriber):
         best_goal: Goal | None = None
         best_similarity = -1.0
 
-        for goal in self.goals:
+        for goal in self.knowledge:
             similarity = fuzzy_similarity(tuple(self.vector), tuple(goal.vector))
 
             if similarity > best_similarity:
@@ -167,6 +168,10 @@ class Robot(Subscriber):
             return None
 
         return best_goal
+
+    @property
+    def knowledge(self) -> list[Goal]:
+        return [*self.goals, *self.experience]
 
     @staticmethod
     def has_significant_state_change(
