@@ -1,0 +1,32 @@
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from core.models import EVector
+from core.robot import Robot
+
+
+class LowerModule:
+    def __init__(self, robot: Robot):
+        self.robot = robot
+        self._rules: list[tuple[EVector, Callable]] = []
+
+        assert len(self._rules)
+
+    def decide(self, vector: EVector) -> Callable:
+        first_vector, first_action = self._rules[0]
+        best_action = first_action
+
+        best_distance = float("inf")
+        for candidate_vector, candidate_action in self._rules:
+            distance = self._squared_euclidean_distance(vector, candidate_vector)
+            if distance < best_distance:
+                best_distance = distance
+                best_action = candidate_action
+
+        return best_action
+
+    @staticmethod
+    def _squared_euclidean_distance(a: EVector, b: EVector) -> float:
+        assert len(a) == len(b)
+        return sum((x - y) ** 2 for x, y in zip(a, b))
