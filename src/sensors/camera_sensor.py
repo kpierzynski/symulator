@@ -17,7 +17,7 @@ class CameraDetection:
     object_id: int
     horizontal_position: float  # -1.0 (max left) to 1.0 (max right)
     distance: float
-    robot_sees_target: bool = False
+    object: object
 
 
 class CameraSensor(Sensor, Drawable):
@@ -40,9 +40,9 @@ class CameraSensor(Sensor, Drawable):
         origin = (robot_view.x, robot_view.y)
         heading = robot_view.heading
 
-        for object_type, object_id, target, robot_sees_target in self._iter_detectable_objects(world, robot):
-            dx = target[0] - origin[0]
-            dy = target[1] - origin[1]
+        for object_type, object_id, detected_object, target_position in self._iter_detectable_objects(world, robot):
+            dx = target_position[0] - origin[0]
+            dy = target_position[1] - origin[1]
             distance = math.hypot(dx, dy)
             if distance > self.range_px:
                 continue
@@ -53,7 +53,7 @@ class CameraSensor(Sensor, Drawable):
             if abs(delta) > half_fov:
                 continue
 
-            if self._is_occluded(origin, target, world):
+            if self._is_occluded(origin, target_position, world):
                 continue
 
             normalized_position = 0.0 if half_fov <= 0.0 else (delta / half_fov)
@@ -64,7 +64,7 @@ class CameraSensor(Sensor, Drawable):
                     object_id=object_id,
                     horizontal_position=normalized_position,
                     distance=distance,
-                    robot_sees_target=robot_sees_target,
+                    object=detected_object,
                 )
             )
 
@@ -111,10 +111,15 @@ class CameraSensor(Sensor, Drawable):
         for view in getattr(world, "views", []):
             if view.robot is robot:
                 continue
-            yield "robot", view.robot.robot_id, (view.x, view.y), bool(view.robot.vector.target_visible)
+            yield (
+                "robot",
+                view.robot.robot_id,
+                view.robot,
+                (view.x, view.y),
+            )
 
         for target in getattr(world, "targets", []):
-            yield "target", target.target_id, (target.x, target.y), False
+            yield "target", target.target_id, target, (target.x, target.y)
 
     def _is_occluded(self, origin: Point, target: Point, world) -> bool:
         for obstacle in world.obstacles:

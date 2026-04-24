@@ -79,7 +79,10 @@ class Robot(Subscriber):
                     nearest_target = detection
                 elif nearest_robot is None and detection.object_type == "robot":
                     nearest_robot = detection
-                if detection.object_type == "robot" and detection.robot_sees_target:
+                if (
+                    detection.object_type == "robot"
+                    and bool(detection.object.vector.target_visible)
+                ):
                     neighbour_visible_target = True
 
             target_visible = nearest_target is not None
