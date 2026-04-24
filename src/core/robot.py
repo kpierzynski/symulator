@@ -132,21 +132,54 @@ class Robot(Subscriber):
         self._target_horizontal_position = None
         self._neighbour_horizontal_position = None
 
+        # step 0) snapshot current vector
+        previous_vector = self._step0_snapshot_vector()
+
+        # step 1) assess internal state
+        current_vector = self._step1_assess_internal_state(dt, world)
+
+        # step 2) check if any significant change occur in vector (STATE_CHANGE_LIMIT threshold)
+        has_significant_change = self._step2_has_significant_change(previous_vector, current_vector)
+
+        if has_significant_change:
+            # step 3) check if any neighbors nearby
+            # step 3.1) they are
+            # step 3.2) they are not
+            self._step3_decide(dt)
+
+            # step 4) learn
+            self._step4_learn()
+
+        # step 5) update actuators
+        self._step5_update_actuators(dt)
+
+    def _step0_snapshot_vector(self) -> EVector:
+        return EVector(list(self.vector))
+
+    def _step1_assess_internal_state(self, dt: float, world) -> EVector:
         for sensor in self.sensors:
             sensor.update(dt, world, self)
+        return self.vector
 
-        best_goal = self._select_best_goal()
+    def _step2_has_significant_change(
+        self,
+        previous_vector: EVector,
+        current_vector: EVector,
+    ) -> bool:
+        assert len(previous_vector) == len(current_vector)
+        for previous, current in zip(previous_vector, current_vector):
+            if abs(current - previous) > self._state_change_limit:
+                return True
+        return False
 
-        if best_goal is not None:
-            self.current_action_name = best_goal.name
-            best_goal.action(
-                horizontal_position=self._target_horizontal_position,
-                neighbour_horizontal_position=self._neighbour_horizontal_position,
-                dt=dt,
-            )
-        else:
-            self.current_action_name = ""
+    def _step3_decide(self, dt: float) -> None:
+        _ = dt
+        pass
 
+    def _step4_learn(self) -> None:
+        pass
+
+    def _step5_update_actuators(self, dt: float) -> None:
         for actuator in self.actuators:
             actuator.update(dt)
 
@@ -172,17 +205,6 @@ class Robot(Subscriber):
     @property
     def knowledge(self) -> list[Goal]:
         return [*self.goals, *self.experience]
-
-    @staticmethod
-    def has_significant_state_change(
-        previous_vector: EVector,
-        current_vector: EVector,
-        state_change_limit: float,
-    ) -> bool:
-        for previous, current in zip(previous_vector, current_vector):
-            if abs(current - previous) > state_change_limit:
-                return True
-        return False
 
     def action_target_in_sight(self, *args, **kwargs) -> None:
         print("action_target_in_sight")
