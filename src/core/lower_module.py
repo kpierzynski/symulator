@@ -3,13 +3,14 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from core.models import EVector
-from core.robot import Robot
 
 
 class LowerModule:
-    def __init__(self, robot: Robot):
+    def __init__(self, robot):
         self.robot = robot
-        self._rules: list[tuple[EVector, Callable]] = []
+        self._rules: list[tuple[EVector, Callable]] = [
+            (EVector([1, 0.33, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]), self.robot.action_target_in_sight)
+        ]
 
         assert len(self._rules)
 

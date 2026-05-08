@@ -4,6 +4,7 @@ from collections import deque
 from actuators.tower_led import TowerLed
 from config import config
 from core.actuator import Actuator
+from core.lower_module import LowerModule
 from core.models import EVector, Goal
 from core.sensor import Sensor
 from core.subscriber import Subscriber, Event
@@ -53,9 +54,12 @@ class Robot(Subscriber):
             )
         ]
         self.experience: list[Goal] = []
+        self.lower_module = LowerModule(self)
+        self._active_goal: Goal | None = None
 
         self._target_horizontal_position: float | None = None
         self._neighbour_horizontal_position: float | None = None
+        self._visible_robot_detections: list[CameraDetection] = []
         self._target_seen_history: deque[bool] = deque(maxlen=5)
 
         self._random_walk_interval = 1.2
@@ -79,9 +83,11 @@ class Robot(Subscriber):
                     nearest_target = detection
                 elif nearest_robot is None and detection.object_type == "robot":
                     nearest_robot = detection
+                if detection.object_type == "robot":
+                    self._visible_robot_detections.append(detection)
                 if (
-                    detection.object_type == "robot"
-                    and bool(detection.object.vector.target_visible)
+                        detection.object_type == "robot"
+                        and bool(detection.object.vector.target_visible)
                 ):
                     neighbour_visible_target = True
 
@@ -134,6 +140,7 @@ class Robot(Subscriber):
     def update(self, dt: float, world) -> None:
         self._target_horizontal_position = None
         self._neighbour_horizontal_position = None
+        self._visible_robot_detections = []
 
         # step 0) snapshot current vector
         previous_vector = self._step0_snapshot_vector()
@@ -148,13 +155,16 @@ class Robot(Subscriber):
             # step 3) check if any neighbors nearby
             # step 3.1) they are
             # step 3.2) they are not
-            self._step3_decide(dt)
+            self._step3_decide()
 
-            # step 4) learn
-            self._step4_learn()
+        # step 4) learn
+        self._step4_learn()
 
-        # step 5) update actuators
-        self._step5_update_actuators(dt)
+        # step 5) execute selected action
+        self._step5_execute_active_action(dt)
+
+        # step 6) update actuators
+        self._step6_update_actuators(dt)
 
     def _step0_snapshot_vector(self) -> EVector:
         return EVector(list(self.vector))
@@ -165,9 +175,9 @@ class Robot(Subscriber):
         return self.vector
 
     def _step2_has_significant_change(
-        self,
-        previous_vector: EVector,
-        current_vector: EVector,
+            self,
+            previous_vector: EVector,
+            current_vector: EVector,
     ) -> bool:
         assert len(previous_vector) == len(current_vector)
         for previous, current in zip(previous_vector, current_vector):
@@ -175,16 +185,118 @@ class Robot(Subscriber):
                 return True
         return False
 
-    def _step3_decide(self, dt: float) -> None:
-        _ = dt
-        pass
+    def _step3_decide(self) -> None:
+        if self._step3_1_try_neighbors():
+            return
+        self._step3_2_decide_without_neighbors()
 
-    def _step4_learn(self) -> None:
-        pass
+    def _step3_1_try_neighbors(self) -> bool:
+        if len(self._visible_robot_detections) == 0:
+            return False
 
-    def _step5_update_actuators(self, dt: float) -> None:
+        own_goal = self._best_knowledge_entry(self.vector)
+        if own_goal is None:
+            return False
+
+        best_candidate: tuple[Goal, CameraDetection] | None = None
+        best_candidate_reward = float("-inf")
+
+        for detection in self._visible_robot_detections:
+            assert isinstance(detection.object, Robot)
+            projected_vector = self._project_own_x_with_neighbor_y(detection.object)
+            projected_goal = self._best_knowledge_entry(projected_vector)
+            if projected_goal is None:
+                continue
+
+            if own_goal.reward <= projected_goal.reward:
+                if projected_goal.reward > best_candidate_reward:
+                    best_candidate = (projected_goal, detection)
+                    best_candidate_reward = projected_goal.reward
+
+        if best_candidate is None:
+            return False
+
+        selected_goal, selected_detection = best_candidate
+        self._neighbour_horizontal_position = selected_detection.horizontal_position
+        self._active_goal = selected_goal
+        self.current_action_name = selected_goal.name
+        return True
+
+    def _step3_2_decide_without_neighbors(self) -> None:
+        best_goal, best_similarity = self._best_knowledge_match(self.vector)
+        if best_goal is None:
+            return
+
+        if best_similarity <= self._similarity_threshold:
+            return
+
+        self._active_goal = best_goal
+        self.current_action_name = best_goal.name
+
+    def _step5_execute_active_action(self, dt: float) -> None:
+        if self._active_goal is None:
+            self.current_action_name = ""
+            return
+
+        self._active_goal.action(
+            horizontal_position=self._target_horizontal_position,
+            neighbour_horizontal_position=self._neighbour_horizontal_position,
+            dt=dt,
+        )
+
+    def _step6_update_actuators(self, dt: float) -> None:
         for actuator in self.actuators:
             actuator.update(dt)
+
+    def _project_own_x_with_neighbor_y(self, neighbor_robot: "Robot") -> EVector:
+        projected = EVector(list(self.vector))
+        projected.is_stuck = neighbor_robot.vector.is_stuck
+        projected.battery = neighbor_robot.vector.battery
+        projected.certainty = neighbor_robot.vector.certainty
+        return projected
+
+    def _best_knowledge_entry(self, vector: EVector) -> Goal | None:
+        best_goal, _ = self._best_knowledge_match(vector)
+        return best_goal
+
+    def _best_knowledge_match(self, vector: EVector) -> tuple[Goal | None, float]:
+        best_goal: Goal | None = None
+        best_similarity = -1.0
+
+        for goal in self.knowledge:
+            similarity = fuzzy_similarity(tuple(vector), tuple(goal.vector))
+            if similarity > best_similarity:
+                best_similarity = similarity
+                best_goal = goal
+
+        return best_goal, best_similarity
+
+    def _step4_learn(self) -> None:
+        _, max_knowledge_similarity = self._best_knowledge_match(self.vector)
+        if max_knowledge_similarity > self._novelty_threshold:
+            return
+
+        action = self.lower_module.decide(self.vector)
+        if action is None:
+            return
+
+        reward = self._max_similarity_to_goals(self.vector)
+        self.experience.append(
+            Goal(
+                name=f"experience_{len(self.experience) + 1}",
+                vector=EVector(list(self.vector)),
+                action=action,
+                reward=reward,
+            )
+        )
+
+    def _max_similarity_to_goals(self, vector: EVector) -> float:
+        best_similarity = -1.0
+        for goal in self.goals:
+            similarity = fuzzy_similarity(tuple(vector), tuple(goal.vector))
+            if similarity > best_similarity:
+                best_similarity = similarity
+        return best_similarity
 
     def _select_best_goal(self) -> Goal | None:
         best_goal: Goal | None = None
@@ -213,9 +325,10 @@ class Robot(Subscriber):
         print("action_target_in_sight")
         horizontal_position = kwargs.get("horizontal_position")
         assert horizontal_position is not None
+        assert isinstance(horizontal_position, float)
 
         base_speed = 0.6
-        turn_gain = 0.5
+        turn_gain = 0.25
         left_motor = base_speed - (turn_gain * horizontal_position)
         right_motor = base_speed + (turn_gain * horizontal_position)
         self._set_motor_input("left_motor", left_motor)
@@ -261,6 +374,8 @@ class Robot(Subscriber):
             self._set_motor_input("left_motor", 0.0)
             self._set_motor_input("right_motor", 0.0)
             return
+
+        assert isinstance(horizontal_position, float)
 
         base_speed = 0.5
         turn_gain = 0.5
