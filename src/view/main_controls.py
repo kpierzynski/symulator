@@ -99,16 +99,17 @@ class MainControls(IControls):
         return self._window_y + self._window_height
 
     def process_event(self, event: pygame.event.Event) -> None:
-        if event.type == pygame_gui.UI_BUTTON_PRESSED:
-            if event.ui_element == self.ui_toggle_obstacles:
-                self._obstacles_enabled = not self._obstacles_enabled
-                self._refresh_obstacles_ui()
+        if event.type == pygame_gui.UI_BUTTON_PRESSED and event.ui_element == self.ui_toggle_obstacles:
+            self._obstacles_enabled = not self._obstacles_enabled
+            self._refresh_obstacles_ui()
 
     def update(self, dt: float) -> None:
         _ = dt
+        pass
 
     def draw(self, surface: pygame.Surface) -> None:
         _ = surface
+        pass
 
     def is_mouse_over(self, pos: tuple[int, int]) -> bool:
         return self.ui_window.get_abs_rect().collidepoint(pos)

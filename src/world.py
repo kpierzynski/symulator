@@ -26,10 +26,6 @@ class World:
         self.size = (width, height)
         self.fps = int(cfg.get("fps"))
 
-        background_cfg = cfg.get("background")
-        color = background_cfg.get("color", [0, 0, 0])
-        self.background_color = (int(color[0]), int(color[1]), int(color[2]))
-
         world_cfg = cfg.get("world")
         world_width = int(world_cfg.get("width"))
         world_height = int(world_cfg.get("height"))
@@ -112,57 +108,56 @@ class World:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     self.running = False
-                elif event.type == pygame.VIDEORESIZE:
+                    continue
+                if event.type == pygame.VIDEORESIZE:
                     self._resize_window(event.w, event.h)
                     continue
-                elif event.type == pygame.WINDOWSIZECHANGED:
+                if event.type == pygame.WINDOWSIZECHANGED:
                     self._resize_window(event.x, event.y)
                     continue
+
                 self.controls_panel.process_event(event)
-                if event.type == pygame.MOUSEBUTTONDOWN:
-                    if event.button == 1:
-                        if not self.controls_panel.is_mouse_over(event.pos):
-                            world_pos = self._screen_to_world(event.pos)
-                            picked = self._pick_selectable(world_pos)
-                            inspectable: IInspectable | None = None
-                            if isinstance(picked, IInspectable):
-                                inspectable = picked
-                            self.controls_panel.open_object_controls(inspectable, event.pos)
-                            if isinstance(picked, RobotView):
-                                self._selected_robot = picked
-                                self._dragged_robot = picked
-                                self._drag_offset = (
-                                    picked.x - world_pos[0],
-                                    picked.y - world_pos[1],
-                                )
-                                self._panning = False
-                                self._last_mouse_pos = None
-                            elif picked is None:
-                                self._selected_robot = None
-                                self._panning = True
-                                self._last_mouse_pos = event.pos
-                                self._dragged_robot = None
-                            else:
-                                self._selected_robot = None
-                                self._panning = False
-                                self._last_mouse_pos = None
-                                self._dragged_robot = None
-                elif event.type == pygame.MOUSEBUTTONUP:
-                    if event.button == 1:
-                        self._panning = False
-                        self._last_mouse_pos = None
-                        self._dragged_robot = None
-                elif event.type == pygame.MOUSEMOTION and self._dragged_robot is not None:
+
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    if self.controls_panel.is_mouse_over(event.pos):
+                        continue
+
+                    world_pos = self._screen_to_world(event.pos)
+                    picked = self._pick_selectable(world_pos)
+                    inspectable: IInspectable | None = None
+                    if isinstance(picked, IInspectable):
+                        inspectable = picked
+                    self.controls_panel.open_object_controls(inspectable, event.pos)
+
+                    if isinstance(picked, RobotView):
+                        self._start_robot_drag(picked, world_pos)
+                        continue
+
+                    if picked is None:
+                        self._start_panning(event.pos)
+                        continue
+
+                    self._clear_selection_and_interaction()
+                    continue
+
+                if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+                    self._stop_interaction()
+                    continue
+
+                if event.type == pygame.MOUSEMOTION and self._dragged_robot is not None:
                     world_pos = self._screen_to_world(event.pos)
                     self._dragged_robot.x = world_pos[0] + self._drag_offset[0]
                     self._dragged_robot.y = world_pos[1] + self._drag_offset[1]
-                elif event.type == pygame.MOUSEMOTION and self._panning:
-                    if self._last_mouse_pos is not None:
-                        dx = event.pos[0] - self._last_mouse_pos[0]
-                        dy = event.pos[1] - self._last_mouse_pos[1]
-                        self.camera.move(-dx / self.camera.zoom, -dy / self.camera.zoom)
-                        self._last_mouse_pos = event.pos
-                elif event.type == pygame.MOUSEWHEEL:
+                    continue
+
+                if event.type == pygame.MOUSEMOTION and self._panning and self._last_mouse_pos is not None:
+                    dx = event.pos[0] - self._last_mouse_pos[0]
+                    dy = event.pos[1] - self._last_mouse_pos[1]
+                    self.camera.move(-dx / self.camera.zoom, -dy / self.camera.zoom)
+                    self._last_mouse_pos = event.pos
+                    continue
+
+                if event.type == pygame.MOUSEWHEEL:
                     zoom_factor = 1.0
                     if event.y > 0:
                         zoom_factor = 1.1
@@ -187,6 +182,37 @@ class World:
             self.draw()
 
         pygame.quit()
+
+    def _start_robot_drag(
+        self,
+        robot: RobotView,
+        world_pos: tuple[float, float],
+    ) -> None:
+        self._selected_robot = robot
+        self._dragged_robot = robot
+        self._drag_offset = (
+            robot.x - world_pos[0],
+            robot.y - world_pos[1],
+        )
+        self._panning = False
+        self._last_mouse_pos = None
+
+    def _start_panning(self, mouse_pos: tuple[int, int]) -> None:
+        self._selected_robot = None
+        self._panning = True
+        self._last_mouse_pos = mouse_pos
+        self._dragged_robot = None
+
+    def _clear_selection_and_interaction(self) -> None:
+        self._selected_robot = None
+        self._panning = False
+        self._last_mouse_pos = None
+        self._dragged_robot = None
+
+    def _stop_interaction(self) -> None:
+        self._panning = False
+        self._last_mouse_pos = None
+        self._dragged_robot = None
 
     def _collides_with_any(self, view: RobotView) -> bool:
         for other in self.views:

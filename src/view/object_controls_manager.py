@@ -67,12 +67,10 @@ class ObjectControlsManager(IControls):
 
     def draw(self, surface: pygame.Surface) -> None:
         _ = surface
+        pass
 
     def is_mouse_over(self, pos: tuple[int, int]) -> bool:
-        for window in self._windows_by_id.values():
-            if window.is_mouse_over(pos):
-                return True
-        return False
+        return any(window.is_mouse_over(pos) for window in self._windows_by_id.values())
 
     def set_window_size(self, size: tuple[int, int]) -> None:
         self._screen_size = size
@@ -96,5 +94,5 @@ class ObjectControlsManager(IControls):
 
     def _prune_closed_windows(self) -> None:
         for obj_id, window in list(self._windows_by_id.items()):
-            if hasattr(window.ui_window, "alive") and not window.ui_window.alive():
+            if not window.ui_window.alive():
                 self._windows_by_id.pop(obj_id, None)

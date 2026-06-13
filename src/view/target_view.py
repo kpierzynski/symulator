@@ -38,7 +38,7 @@ class TargetView(Drawable, ICollidable, IInspectable, IPicture):
 
     def update_draw(self, dt: float, world: object | None = None) -> None:
         _ = dt, world
-        return
+        pass
 
     def draw(self, surface: Surface) -> None:
         self.draw_picture(surface, origin=(self.x, self.y), angle=self.IMAGE_ROTATION_DEG)

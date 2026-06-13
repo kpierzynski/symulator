@@ -66,7 +66,8 @@ class TowerLed(Actuator[int], Drawable):
 
     def update_draw(self, dt: float, world: object | None = None) -> None:
         _ = dt, world
-        return
+        pass
 
     def update(self, dt: float) -> None:
         _ = dt
+        pass

@@ -20,18 +20,17 @@ class DistanceSensor(Sensor, Drawable):
         return self._last_distance
 
     def update(self, dt: float, world, robot) -> None:
-        _ = dt
         distance = self._distance_to_closest_obstacle(world, robot)
         self._last_distance = distance
         self.publish(Event[float](distance))
 
     def update_draw(self, dt: float, world: object | None = None) -> None:
         _ = dt, world
-        return
+        pass
 
     def draw(self, surface: Surface) -> None:
         _ = surface
-        return
+        pass
 
     def _distance_to_closest_obstacle(self, world, robot) -> float:
         robot_view = self._find_robot_view(world, robot)
@@ -65,10 +64,7 @@ class DistanceSensor(Sensor, Drawable):
 
     @staticmethod
     def _find_robot_view(world, robot):
-        for view in world.views:
-            if view.robot is robot:
-                return view
-        return None
+        return next((view for view in world.views if view.robot is robot), None)
 
     @staticmethod
     def _ray_segment_distance(

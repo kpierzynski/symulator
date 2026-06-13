@@ -93,8 +93,7 @@ class ObjectControlsWindow(IControls):
         return self._selected.get_inspectable_id()
 
     def focus(self) -> None:
-        if hasattr(self.ui_window, "focus"):
-            self.ui_window.focus()
+        self.ui_window.focus()
 
     def process_event(self, event: pygame.event.Event) -> None:
         if event.type == pygame_gui.UI_BUTTON_PRESSED:
@@ -122,6 +121,7 @@ class ObjectControlsWindow(IControls):
 
     def draw(self, surface: pygame.Surface) -> None:
         _ = surface
+        pass
 
     def is_mouse_over(self, pos: tuple[int, int]) -> bool:
         return self.ui_window.get_abs_rect().collidepoint(pos)

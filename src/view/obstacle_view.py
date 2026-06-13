@@ -42,8 +42,8 @@ class ObstacleView(Drawable, ICollidable, IInspectable, IPicture):
             self._has_picture = True
 
     def update_draw(self, dt: float, world: object | None = None) -> None:
-        _ = dt
-        _ = world
+        _ = dt, world
+        pass
 
     def draw(self, surface: Surface) -> None:
         if self._has_picture:

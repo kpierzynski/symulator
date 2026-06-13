@@ -30,7 +30,6 @@ class CameraSensor(Sensor, Drawable):
         self.range_px = range_px
 
     def update(self, dt: float, world, robot) -> None:
-        _ = dt
         detections: list[CameraDetection] = []
 
         robot_view = self._find_robot_view(world, robot)
@@ -73,7 +72,7 @@ class CameraSensor(Sensor, Drawable):
 
     def update_draw(self, dt: float, world: object | None = None) -> None:
         _ = dt, world
-        return
+        pass
 
     def draw(self, surface: Surface) -> None:
         center_x = surface.get_width() // 2
@@ -101,14 +100,11 @@ class CameraSensor(Sensor, Drawable):
 
     @staticmethod
     def _find_robot_view(world, robot):
-        for view in world.views:
-            if view.robot is robot:
-                return view
-        return None
+        return next((view for view in world.views if view.robot is robot), None)
 
     @staticmethod
     def _iter_detectable_objects(world, robot):
-        for view in getattr(world, "views", []):
+        for view in world.views:
             if view.robot is robot:
                 continue
             yield (
@@ -118,7 +114,7 @@ class CameraSensor(Sensor, Drawable):
                 (view.x, view.y),
             )
 
-        for target in getattr(world, "targets", []):
+        for target in world.targets:
             yield "target", target.target_id, target, (target.x, target.y)
 
     def _is_occluded(self, origin: Point, target: Point, world) -> bool:

@@ -10,11 +10,12 @@ class Motor(Actuator[float], Drawable):
         super().__init__(name)
 
     def update(self, dt: float) -> None:
-        return
+        _ = dt
+        pass
 
     def update_draw(self, dt: float, world: object | None = None) -> None:
         _ = dt, world
-        return
+        pass
 
     @staticmethod
     def _value_to_rgb(value):
@@ -44,7 +45,7 @@ class Motor(Actuator[float], Drawable):
 
     def _get_local_offset(self) -> tuple[float, float]:
         if self.name == "left_motor":
-            return -0.0, -20.0
+            return 0.0, -20.0
         if self.name == "right_motor":
-            return -0.0, 20.0
+            return 0.0, 20.0
         return 0.0, 0.0

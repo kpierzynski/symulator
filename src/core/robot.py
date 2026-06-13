@@ -72,62 +72,7 @@ class Robot(Subscriber):
         if isinstance(sender, CameraSensor):
             detections = event.data
             assert isinstance(detections, list)
-            nearest_target: CameraDetection | None = None
-            nearest_robot: CameraDetection | None = None
-            neighbour_visible_target = False
-
-            for detection in detections:
-                assert isinstance(detection, CameraDetection)
-
-                if nearest_target is None and detection.object_type == "target":
-                    nearest_target = detection
-                elif nearest_robot is None and detection.object_type == "robot":
-                    nearest_robot = detection
-                if detection.object_type == "robot":
-                    self._visible_robot_detections.append(detection)
-                if (
-                        detection.object_type == "robot"
-                        and bool(detection.object.vector.target_visible)
-                ):
-                    neighbour_visible_target = True
-
-            target_visible = nearest_target is not None
-            robot_visible = nearest_robot is not None
-            self._target_seen_history.append(target_visible)
-            self._target_horizontal_position = (
-                nearest_target.horizontal_position if nearest_target is not None else None
-            )
-            self._neighbour_horizontal_position = (
-                nearest_robot.horizontal_position if nearest_robot is not None else None
-            )
-
-            camera_range_px = float(sender.range_px)
-
-            target_distance = (
-                nearest_target.distance / camera_range_px if nearest_target is not None else 1.0
-            )
-            robot_distance = (
-                nearest_robot.distance / camera_range_px if nearest_robot is not None else 1.0
-            )
-
-            history = list(self._target_seen_history)
-            if len(history) >= 5 and all(history[-5:]):
-                certainty = 1.0
-            elif len(history) >= 3 and all(history[-3:]):
-                certainty = 2.0 / 3.0
-            elif robot_visible:
-                certainty = 2.0 / 3.0
-            elif len(history) >= 2 and any(history[-2:]):
-                certainty = 1.0 / 3.0
-            else:
-                certainty = 0.0
-
-            self.vector.target_visible = 1.0 if target_visible else 0.0
-            self.vector.target_distance = target_distance
-            self.vector.neighbour_visible = 1.0 if robot_visible else 0.0
-            self.vector.neighbour_visible_target = 1.0 if neighbour_visible_target else 0.0
-            self.vector.neighbour_distance = robot_distance
-            self.vector.certainty = certainty
+            self._handle_camera_detections(detections, sender)
 
         elif isinstance(sender, BatteryLevelSensor):
             level = event.data
@@ -136,6 +81,65 @@ class Robot(Subscriber):
             self.vector.battery = level_norm
 
         self._sync_tower_led()
+
+    def _handle_camera_detections(
+        self,
+        detections: list[CameraDetection],
+        sender: CameraSensor,
+    ) -> None:
+        nearest_target: CameraDetection | None = None
+        nearest_robot: CameraDetection | None = None
+        neighbour_visible_target = False
+
+        for detection in detections:
+            assert isinstance(detection, CameraDetection)
+
+            if nearest_target is None and detection.object_type == "target":
+                nearest_target = detection
+            elif nearest_robot is None and detection.object_type == "robot":
+                nearest_robot = detection
+            if detection.object_type == "robot":
+                self._visible_robot_detections.append(detection)
+            if detection.object_type == "robot" and bool(detection.object.vector.target_visible):
+                neighbour_visible_target = True
+
+        target_visible = nearest_target is not None
+        robot_visible = nearest_robot is not None
+        self._target_seen_history.append(target_visible)
+        self._target_horizontal_position = (
+            nearest_target.horizontal_position if nearest_target is not None else None
+        )
+        self._neighbour_horizontal_position = (
+            nearest_robot.horizontal_position if nearest_robot is not None else None
+        )
+
+        camera_range_px = float(sender.range_px)
+
+        target_distance = (
+            nearest_target.distance / camera_range_px if nearest_target is not None else 1.0
+        )
+        robot_distance = (
+            nearest_robot.distance / camera_range_px if nearest_robot is not None else 1.0
+        )
+
+        history = list(self._target_seen_history)
+        if len(history) >= 5 and all(history[-5:]):
+            certainty = 1.0
+        elif len(history) >= 3 and all(history[-3:]):
+            certainty = 2.0 / 3.0
+        elif robot_visible:
+            certainty = 2.0 / 3.0
+        elif len(history) >= 2 and any(history[-2:]):
+            certainty = 1.0 / 3.0
+        else:
+            certainty = 0.0
+
+        self.vector.target_visible = 1.0 if target_visible else 0.0
+        self.vector.target_distance = target_distance
+        self.vector.neighbour_visible = 1.0 if robot_visible else 0.0
+        self.vector.neighbour_visible_target = 1.0 if neighbour_visible_target else 0.0
+        self.vector.neighbour_distance = robot_distance
+        self.vector.certainty = certainty
 
     def update(self, dt: float, world) -> None:
         self._target_horizontal_position = None
@@ -191,10 +195,10 @@ class Robot(Subscriber):
         self._step3_2_decide_without_neighbors()
 
     def _step3_1_try_neighbors(self) -> bool:
-        if len(self._visible_robot_detections) == 0:
+        if not self._visible_robot_detections:
             return False
 
-        own_goal = self._best_knowledge_entry(self.vector)
+        own_goal, _ = self._best_knowledge_match(self.vector)
         if own_goal is None:
             return False
 
@@ -204,7 +208,7 @@ class Robot(Subscriber):
         for detection in self._visible_robot_detections:
             assert isinstance(detection.object, Robot)
             projected_vector = self._project_own_x_with_neighbor_y(detection.object)
-            projected_goal = self._best_knowledge_entry(projected_vector)
+            projected_goal, _ = self._best_knowledge_match(projected_vector)
             if projected_goal is None:
                 continue
 
@@ -255,10 +259,6 @@ class Robot(Subscriber):
         projected.certainty = neighbor_robot.vector.certainty
         return projected
 
-    def _best_knowledge_entry(self, vector: EVector) -> Goal | None:
-        best_goal, _ = self._best_knowledge_match(vector)
-        return best_goal
-
     def _best_knowledge_match(self, vector: EVector) -> tuple[Goal | None, float]:
         best_goal: Goal | None = None
         best_similarity = -1.0
@@ -298,31 +298,11 @@ class Robot(Subscriber):
                 best_similarity = similarity
         return best_similarity
 
-    def _select_best_goal(self) -> Goal | None:
-        best_goal: Goal | None = None
-        best_similarity = -1.0
-
-        for goal in self.knowledge:
-            similarity = fuzzy_similarity(tuple(self.vector), tuple(goal.vector))
-
-            if similarity > best_similarity:
-                best_similarity = similarity
-                best_goal = goal
-
-        if best_goal is None:
-            return None
-
-        if best_similarity < self._similarity_threshold:
-            return None
-
-        return best_goal
-
     @property
     def knowledge(self) -> list[Goal]:
         return [*self.goals, *self.experience]
 
     def action_target_in_sight(self, *args, **kwargs) -> None:
-        print("action_target_in_sight")
         horizontal_position = kwargs.get("horizontal_position")
         assert horizontal_position is not None
         assert isinstance(horizontal_position, float)
@@ -361,9 +341,7 @@ class Robot(Subscriber):
             if isinstance(actuator, TowerLed):
                 actuator.set_input(encoded_vector)
 
-    def action_grouping(self, *args, **kwargs) -> None:
-        _ = args
-        print("action_grouping")
+    def action_grouping(self, *_args, **kwargs) -> None:
         horizontal_position = kwargs.get("neighbour_horizontal_position")
         if horizontal_position is None:
             self._set_motor_input("left_motor", 0.0)
@@ -385,9 +363,8 @@ class Robot(Subscriber):
         self._set_motor_input("right_motor", right_motor)
 
     def action_not_stuck(self, *args, **kwargs) -> None:
-        print("action_not_stuck")
         dt = kwargs.get("dt")
-        if dt is None and len(args) >= 1:
+        if dt is None and args:
             dt = args[0]
         assert isinstance(dt, (int, float))
 
@@ -404,12 +381,8 @@ class Robot(Subscriber):
         self._set_motor_input("left_motor", left_motor)
         self._set_motor_input("right_motor", right_motor)
 
-    def action_sure(self, *args, **kwargs) -> None:
-        _ = args, kwargs
-        print("action_sure")
+    def action_sure(self, *_args, **_kwargs) -> None:
         pass
 
-    def action_charged(self, *args, **kwargs) -> None:
-        _ = args, kwargs
-        print("action_charged")
+    def action_charged(self, *_args, **_kwargs) -> None:
         pass
