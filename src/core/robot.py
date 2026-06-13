@@ -10,10 +10,18 @@ from core.sensor import Sensor
 from core.subscriber import Subscriber, Event
 from core.utils import fuzzy_similarity
 from sensors.battery_level_sensor import BatteryLevelSensor
+from sensors.bumper_sensor import BumperSensor
 from sensors.camera_sensor import CameraDetection, CameraSensor
 
 
 class Robot(Subscriber):
+    STUCK_BUMPER_TIME_S = 5.0
+    TARGET_STOP_DISTANCE = 0.2
+    GROUP_STOP_DISTANCE = 0.2
+    RANDOM_WALK_INTERVAL_S = 1.2
+    ESCAPE_REVERSE_TIME_S = 0.8
+    ESCAPE_TURN_TIME_S = 1.0
+
     def __init__(self, robot_id: int, sensors: list[Sensor], actuators: list[Actuator]):
         self.robot_id = robot_id
         self.sensors = sensors
@@ -29,9 +37,9 @@ class Robot(Subscriber):
         self.vector = EVector([0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0])
         self.goals: list[Goal] = [
             Goal(
-                name="target_in_sight",
+                name="approach_target",
                 vector=EVector([1, 0.33, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]),
-                action=self.action_target_in_sight,
+                action=self.action_approach_target,
                 reward=1.0,
             ),
             Goal(
@@ -41,15 +49,21 @@ class Robot(Subscriber):
                 reward=1.0,
             ),
             Goal(
-                name="not_stuck",
+                name="random_walk",
                 vector=EVector([0.0, 0.5, 0.5, 0.5, 0.5, 0, 0.5, 0.5]),
-                action=self.action_not_stuck,
+                action=self.action_random_walk,
                 reward=1.0,
             ),
             Goal(
-                name="sure",
-                vector=EVector([1, 0.5, 1, 0.5, 0.5, 0.5, 0.5, 1]),
-                action=self.action_sure,
+                name="escape_stuck",
+                vector=EVector([0.5, 0.5, 0.5, 0.5, 0.5, 1, 0.5, 0.5]),
+                action=self.action_escape_stuck,
+                reward=1.0,
+            ),
+            Goal(
+                name="stop_low_battery",
+                vector=EVector([0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0, 0.5]),
+                action=self.action_stop_low_battery,
                 reward=1.0,
             )
         ]
@@ -60,10 +74,13 @@ class Robot(Subscriber):
         self._target_horizontal_position: float | None = None
         self._neighbour_horizontal_position: float | None = None
         self._visible_robot_detections: list[CameraDetection] = []
+        self._bumper_pressed: dict[str, bool] = {}
+        self._bumper_pressed_elapsed = 0.0
         self._target_seen_history: deque[bool] = deque(maxlen=5)
 
-        self._random_walk_interval = 1.2
-        self._random_walk_elapsed = self._random_walk_interval
+        self._random_walk_elapsed = self.RANDOM_WALK_INTERVAL_S
+        self._escape_elapsed = 0.0
+        self._escape_turn_direction = random.choice((-1.0, 1.0))
 
         for sensor in self.sensors:
             sensor.subscribe(self)
@@ -79,6 +96,11 @@ class Robot(Subscriber):
             assert isinstance(level, (int, float))
             level_norm = float(level) / 100.0
             self.vector.battery = level_norm
+
+        elif isinstance(sender, BumperSensor):
+            pressed = event.data
+            assert isinstance(pressed, bool)
+            self._bumper_pressed[sender.position] = pressed
 
         self._sync_tower_led()
 
@@ -176,7 +198,19 @@ class Robot(Subscriber):
     def _step1_assess_internal_state(self, dt: float, world) -> EVector:
         for sensor in self.sensors:
             sensor.update(dt, world, self)
+        self._update_stuck_state(dt)
         return self.vector
+
+    def _update_stuck_state(self, dt: float) -> None:
+        if any(self._bumper_pressed.values()):
+            self._bumper_pressed_elapsed += dt
+        else:
+            self._bumper_pressed_elapsed = 0.0
+
+        self.vector.is_stuck = (
+            1.0 if self._bumper_pressed_elapsed >= self.STUCK_BUMPER_TIME_S else 0.0
+        )
+        self._sync_tower_led()
 
     def _step2_has_significant_change(
             self,
@@ -222,8 +256,7 @@ class Robot(Subscriber):
 
         selected_goal, selected_detection = best_candidate
         self._neighbour_horizontal_position = selected_detection.horizontal_position
-        self._active_goal = selected_goal
-        self.current_action_name = selected_goal.name
+        self._activate_goal(selected_goal)
         return True
 
     def _step3_2_decide_without_neighbors(self) -> None:
@@ -234,8 +267,11 @@ class Robot(Subscriber):
         if best_similarity <= self._similarity_threshold:
             return
 
-        self._active_goal = best_goal
-        self.current_action_name = best_goal.name
+        self._activate_goal(best_goal)
+
+    def _activate_goal(self, goal: Goal) -> None:
+        self._active_goal = goal
+        self.current_action_name = f"{goal.action.__name__}_{goal.name}"
 
     def _step5_execute_active_action(self, dt: float) -> None:
         if self._active_goal is None:
@@ -274,10 +310,12 @@ class Robot(Subscriber):
     def _step4_learn(self) -> None:
         _, max_knowledge_similarity = self._best_knowledge_match(self.vector)
         if max_knowledge_similarity > self._novelty_threshold:
+            print("NOVELTY THRESHOLD", max_knowledge_similarity)
             return
 
         action = self.lower_module.decide(self.vector)
         if action is None:
+            print("ACTION IS NONE")
             return
 
         reward = self._max_similarity_to_goals(self.vector)
@@ -302,17 +340,30 @@ class Robot(Subscriber):
     def knowledge(self) -> list[Goal]:
         return [*self.goals, *self.experience]
 
-    def action_target_in_sight(self, *args, **kwargs) -> None:
-        horizontal_position = kwargs.get("horizontal_position")
-        assert horizontal_position is not None
-        assert isinstance(horizontal_position, float)
+    def action_random_walk(self, *args, **kwargs) -> None:
+        dt = self._action_dt(args, kwargs)
 
-        base_speed = 0.6
-        turn_gain = 0.25
-        left_motor = base_speed - (turn_gain * horizontal_position)
-        right_motor = base_speed + (turn_gain * horizontal_position)
-        self._set_motor_input("left_motor", left_motor)
-        self._set_motor_input("right_motor", right_motor)
+        self._random_walk_elapsed += dt
+        if self._random_walk_elapsed < self.RANDOM_WALK_INTERVAL_S:
+            return
+        self._random_walk_elapsed = 0.0
+
+        base_speed = random.uniform(0.2, 0.7)
+        turn = random.uniform(-0.7, 0.7)
+        self._drive(base_speed, turn, turn_gain=0.6)
+
+    def action_approach_target(self, *args, **kwargs) -> None:
+        horizontal_position = kwargs.get("horizontal_position")
+        if horizontal_position is None:
+            self.action_random_walk(*args, **kwargs)
+            return
+
+        assert isinstance(horizontal_position, float)
+        if self.vector.target_distance <= self.TARGET_STOP_DISTANCE:
+            self._stop_motors()
+            return
+
+        self._drive(base_speed=0.6, horizontal_position=horizontal_position, turn_gain=0.5)
 
     def _set_motor_input(self, motor_name: str, value: float) -> None:
         if not self._movement_enabled:
@@ -322,6 +373,16 @@ class Robot(Subscriber):
             if actuator.name == motor_name:
                 actuator.set_input(value)
                 return
+
+    def _drive(self, base_speed: float, horizontal_position: float, turn_gain: float) -> None:
+        left_motor = base_speed - (turn_gain * horizontal_position)
+        right_motor = base_speed + (turn_gain * horizontal_position)
+        self._set_motor_input("left_motor", left_motor)
+        self._set_motor_input("right_motor", right_motor)
+
+    def _stop_motors(self) -> None:
+        self._set_motor_input("left_motor", 0.0)
+        self._set_motor_input("right_motor", 0.0)
 
     def is_movement_enabled(self) -> bool:
         return self._movement_enabled
@@ -341,48 +402,62 @@ class Robot(Subscriber):
             if isinstance(actuator, TowerLed):
                 actuator.set_input(encoded_vector)
 
-    def action_grouping(self, *_args, **kwargs) -> None:
+    def action_grouping(self, *args, **kwargs) -> None:
         horizontal_position = kwargs.get("neighbour_horizontal_position")
         if horizontal_position is None:
-            self._set_motor_input("left_motor", 0.0)
-            self._set_motor_input("right_motor", 0.0)
+            self.action_random_walk(*args, **kwargs)
             return
 
-        if self.vector.neighbour_distance <= 0.2:
-            self._set_motor_input("left_motor", 0.0)
-            self._set_motor_input("right_motor", 0.0)
+        if self.vector.neighbour_distance <= self.GROUP_STOP_DISTANCE:
+            self._stop_motors()
             return
 
         assert isinstance(horizontal_position, float)
+        self._drive(base_speed=0.5, horizontal_position=horizontal_position, turn_gain=0.5)
 
-        base_speed = 0.5
-        turn_gain = 0.5
-        left_motor = base_speed - (turn_gain * horizontal_position)
-        right_motor = base_speed + (turn_gain * horizontal_position)
-        self._set_motor_input("left_motor", left_motor)
-        self._set_motor_input("right_motor", right_motor)
+    def action_escape_stuck(self, *args, **kwargs) -> None:
+        dt = self._action_dt(args, kwargs)
+        self._escape_elapsed += dt
+
+        phase_time = self._escape_elapsed % (
+            self.ESCAPE_REVERSE_TIME_S + self.ESCAPE_TURN_TIME_S
+        )
+        if phase_time < self.ESCAPE_REVERSE_TIME_S:
+            escape_speed = self._escape_speed_from_bumpers()
+            self._set_motor_input("left_motor", escape_speed)
+            self._set_motor_input("right_motor", escape_speed)
+            return
+
+        turn_speed = 0.45 * self._escape_turn_direction
+        self._set_motor_input("left_motor", -turn_speed)
+        self._set_motor_input("right_motor", turn_speed)
 
     def action_not_stuck(self, *args, **kwargs) -> None:
+        self.action_random_walk(*args, **kwargs)
+
+    def action_stop_low_battery(self, *_args, **_kwargs) -> None:
+        self._stop_motors()
+
+    def action_target_in_sight(self, *args, **kwargs) -> None:
+        self.action_approach_target(*args, **kwargs)
+
+    def action_sure(self, *args, **kwargs) -> None:
+        self.action_approach_target(*args, **kwargs)
+
+    def action_charged(self, *args, **kwargs) -> None:
+        self.action_stop_low_battery(*args, **kwargs)
+
+    def _escape_speed_from_bumpers(self) -> float:
+        if self._bumper_pressed.get("front", False):
+            return -0.5
+        if self._bumper_pressed.get("rear", False):
+            return 0.5
+        return -0.5
+
+    @staticmethod
+    def _action_dt(args, kwargs) -> float:
         dt = kwargs.get("dt")
         if dt is None and args:
             dt = args[0]
         assert isinstance(dt, (int, float))
-
-        self._random_walk_elapsed += dt
-        if self._random_walk_elapsed < self._random_walk_interval:
-            return
-        self._random_walk_elapsed = 0.0
-
-        base_speed = random.uniform(0.2, 0.8)
-        turn_left = random.uniform(-0.7, 0.7)
-        turn_right = random.uniform(-0.7, 0.7)
-        left_motor = base_speed - turn_left
-        right_motor = base_speed - turn_right
-        self._set_motor_input("left_motor", left_motor)
-        self._set_motor_input("right_motor", right_motor)
-
-    def action_sure(self, *_args, **_kwargs) -> None:
-        pass
-
-    def action_charged(self, *_args, **_kwargs) -> None:
-        pass
+        return float(dt)

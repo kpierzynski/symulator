@@ -2,12 +2,14 @@ window:
   width: 1280
   height: 800
 world:
-  width: 5000
-  height: 5000
+  width: 1280
+  height: 1600
+robots:
+  count: 10
 thresholds:
   similarity_threshold: 0.55
   state_change_limit: 0.2
-  novelty_threshold: 0.8
+  novelty_threshold: 0.9
 robot_marker:
   color: [255, 188, 64]
   radius: 42

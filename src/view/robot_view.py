@@ -125,6 +125,7 @@ class RobotView(Drawable, ICollidable, IInspectable, IPicture):
         left = self._get_motor_input("left_motor")
         right = self._get_motor_input("right_motor")
         return {
+            "knowledge_count": len(self.robot.knowledge),
             "x": self.x,
             "y": self.y,
             "heading": self.heading,

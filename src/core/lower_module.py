@@ -9,7 +9,11 @@ class LowerModule:
     def __init__(self, robot):
         self.robot = robot
         self._rules: list[tuple[EVector, Callable]] = [
-            (EVector([1, 0.33, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]), self.robot.action_target_in_sight)
+            (EVector([0.5, 0.5, 0.5, 0.5, 0.5, 1.0, 0.5, 0.5]), self.robot.action_escape_stuck),
+            (EVector([0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.0, 0.5]), self.robot.action_stop_low_battery),
+            (EVector([1.0, 0.33, 0.5, 0.5, 0.5, 0.0, 0.5, 0.5]), self.robot.action_approach_target),
+            (EVector([0.5, 0.5, 1.0, 1.0, 0.5, 0.0, 0.5, 0.5]), self.robot.action_grouping),
+            (EVector([0.0, 0.5, 0.0, 0.5, 0.5, 0.0, 0.5, 0.5]), self.robot.action_random_walk),
         ]
 
         assert len(self._rules)
