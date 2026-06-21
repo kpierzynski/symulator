@@ -126,12 +126,19 @@ class RobotView(Drawable, ICollidable, IInspectable, IPicture):
         right = self._get_motor_input("right_motor")
         return {
             "knowledge_count": len(self.robot.knowledge),
+            **self._knowledge_fields(),
             "x": self.x,
             "y": self.y,
             "heading": self.heading,
             "left_motor": left,
             "right_motor": right,
             "vector": str(list(self.robot.vector)),
+        }
+
+    def _knowledge_fields(self) -> dict[str, str]:
+        return {
+            f"knowledge_{index}": f"{goal.name} | {goal.action.__name__} | R={goal.reward:.2f}"
+            for index, goal in enumerate(self.robot.knowledge, start=1)
         }
 
     def set_numeric_field(self, name: str, value: float) -> None:

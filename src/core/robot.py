@@ -50,7 +50,7 @@ class Robot(Subscriber):
             ),
             Goal(
                 name="random_walk",
-                vector=EVector([0.0, 0.5, 0.5, 0.5, 0.5, 0, 0.5, 0.5]),
+                vector=EVector([0.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]),
                 action=self.action_random_walk,
                 reward=1.0,
             ),
@@ -189,6 +189,12 @@ class Robot(Subscriber):
         # step 5) execute selected action
         self._step5_execute_active_action(dt)
 
+        if any(self._bumper_pressed.values()):
+            if current_vector.target_distance <= 0.34:
+                self.action_stop_low_battery(dt=dt)
+            else:
+                self.action_escape_stuck(dt=dt)
+
         # step 6) update actuators
         self._step6_update_actuators(dt)
 
@@ -308,6 +314,8 @@ class Robot(Subscriber):
         return best_goal, best_similarity
 
     def _step4_learn(self) -> None:
+        # TODO: jeśli vector 1 do 1 jest w bazie, to podbij mu reward o 0.1
+        # TODO: napraw bumpery w robocie
         _, max_knowledge_similarity = self._best_knowledge_match(self.vector)
         if max_knowledge_similarity > self._novelty_threshold:
             print("NOVELTY THRESHOLD", max_knowledge_similarity)
@@ -319,6 +327,7 @@ class Robot(Subscriber):
             return
 
         reward = self._max_similarity_to_goals(self.vector)
+        reward = 0.55
         self.experience.append(
             Goal(
                 name=f"experience_{len(self.experience) + 1}",

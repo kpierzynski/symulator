@@ -256,6 +256,12 @@ class ObjectControlsWindow(IControls):
     def _refresh_ui(self, force: bool) -> None:
         self.ui_selected_label.set_text(f"[SELECTED: {self._selected.get_display_name()}]")
         fields = self._selected.get_fields()
+        if list(fields.keys()) != list(self._field_entries.keys()):
+            self._commit_focused_entry()
+            self._focused_entry = None
+            self._rebuild_content()
+            force = True
+
         for field_name, value in fields.items():
             entry = self._field_entries.get(field_name)
             if entry is None:
