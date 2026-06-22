@@ -1,11 +1,12 @@
 window:
-  width: 1280
-  height: 800
+  width: 1000
+  height: 760
 world:
-  width: 1280
-  height: 1600
+  width: 1000
+  height: 760
 robots:
   count: 10
+  spawn_attempts: 100
 thresholds:
   similarity_threshold: 0.55
   state_change_limit: 0.2

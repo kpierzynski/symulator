@@ -15,7 +15,7 @@ from sensors.camera_sensor import CameraDetection, CameraSensor
 
 
 class Robot(Subscriber):
-    STUCK_BUMPER_TIME_S = 5.0
+    STUCK_BUMPER_TIME_S = 3.0
     TARGET_STOP_DISTANCE = 0.2
     GROUP_STOP_DISTANCE = 0.2
     RANDOM_WALK_INTERVAL_S = 1.2
@@ -34,6 +34,8 @@ class Robot(Subscriber):
         self._state_change_limit = float(thresholds.get("state_change_limit", 0.2))
         self._novelty_threshold = float(thresholds.get("novelty_threshold", 0.8))
 
+        # "target_visible;target_distance;neighbour_visible;neighbour_visible_target;neighbour_distance;is_stuck;battery;certainty"
+
         self.vector = EVector([0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0])
         self.goals: list[Goal] = [
             Goal(
@@ -49,20 +51,27 @@ class Robot(Subscriber):
                 reward=1.0,
             ),
             Goal(
+                name="disperse",
+                vector=EVector([0, 1, 1, 0, 0, 1, 0.5, 0.5]),
+                action=self.action_escape_stuck,
+                reward=1.0,
+            ),
+            Goal(
                 name="random_walk",
                 vector=EVector([0.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]),
                 action=self.action_random_walk,
                 reward=1.0,
             ),
+            # "target_visible;target_distance;neighbour_visible;neighbour_visible_target;neighbour_distance;is_stuck;battery;certainty"
             Goal(
                 name="escape_stuck",
-                vector=EVector([0.5, 0.5, 0.5, 0.5, 0.5, 1, 0.5, 0.5]),
+                vector=EVector([0, 1, 0.5, 0, 0.5, 1, 0.5, 0.5]),
                 action=self.action_escape_stuck,
                 reward=1.0,
             ),
             Goal(
                 name="stop_low_battery",
-                vector=EVector([0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0, 0.5]),
+                vector=EVector([0, 1, 0.5, 0.5, 0.5, 0.5, 0, 0.5]),
                 action=self.action_stop_low_battery,
                 reward=1.0,
             )
@@ -189,12 +198,6 @@ class Robot(Subscriber):
         # step 5) execute selected action
         self._step5_execute_active_action(dt)
 
-        if any(self._bumper_pressed.values()):
-            if current_vector.target_distance <= 0.34:
-                self.action_stop_low_battery(dt=dt)
-            else:
-                self.action_escape_stuck(dt=dt)
-
         # step 6) update actuators
         self._step6_update_actuators(dt)
 
@@ -314,20 +317,19 @@ class Robot(Subscriber):
         return best_goal, best_similarity
 
     def _step4_learn(self) -> None:
-        # TODO: jeśli vector 1 do 1 jest w bazie, to podbij mu reward o 0.1
-        # TODO: napraw bumpery w robocie
+        if self._boost_exact_knowledge_match():
+            return
+
         _, max_knowledge_similarity = self._best_knowledge_match(self.vector)
         if max_knowledge_similarity > self._novelty_threshold:
-            print("NOVELTY THRESHOLD", max_knowledge_similarity)
             return
 
         action = self.lower_module.decide(self.vector)
         if action is None:
-            print("ACTION IS NONE")
             return
 
         reward = self._max_similarity_to_goals(self.vector)
-        reward = 0.55
+        reward = 0.55 # how to deal with it?
         self.experience.append(
             Goal(
                 name=f"experience_{len(self.experience) + 1}",
@@ -336,6 +338,13 @@ class Robot(Subscriber):
                 reward=reward,
             )
         )
+
+    def _boost_exact_knowledge_match(self) -> bool:
+        for goal in self.knowledge:
+            if list(goal.vector) == list(self.vector):
+                goal.reward = min(1.0, goal.reward + 0.1)
+                return True
+        return False
 
     def _max_similarity_to_goals(self, vector: EVector) -> float:
         best_similarity = -1.0

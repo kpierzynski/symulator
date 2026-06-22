@@ -3,6 +3,7 @@ from pathlib import Path
 import pygame
 from config import config
 
+from sensors.bumper_sensor import BumperSensor
 from view.camera import Camera
 from view.collidable import ICollidable
 from view.collision_system import CollisionSystem
@@ -81,6 +82,13 @@ class World:
             view.update_draw(dt, self)
             if self._collides_with_any(view):
                 view.x, view.y, view.heading = prev_pose
+        self._update_bumper_sensors(dt)
+
+    def _update_bumper_sensors(self, dt: float) -> None:
+        for view in self.views:
+            for sensor in view.robot.sensors:
+                if isinstance(sensor, BumperSensor):
+                    sensor.update(dt, self, view.robot)
 
     def draw(self) -> None:
         self.world_surface.blit(self.background_surface, (0, 0))

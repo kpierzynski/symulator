@@ -30,7 +30,7 @@ class BumperSensor(Sensor, Drawable):
         position: BumperPosition,
         *,
         width: float = 32.0,
-        depth: float = 8.0,
+        depth: float = 9.0,
     ):
         assert position in ("front", "rear")
         assert width > 0.0
