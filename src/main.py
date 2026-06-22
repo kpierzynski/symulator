@@ -29,8 +29,9 @@ class _RobotSpawnCandidate(ICollidable):
 
 
 def main() -> None:
-    #random.seed(42)
-    world = World()
+    random_seed = random.randrange(0, 2**32)
+    random.seed(random_seed)
+    world = World(random_seed=random_seed)
 
     wall_thickness = 10.0
     wall_margin = 10.0

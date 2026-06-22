@@ -34,6 +34,11 @@ class Robot(Subscriber):
         self._state_change_limit = float(thresholds.get("state_change_limit", 0.2))
         self._novelty_threshold = float(thresholds.get("novelty_threshold", 0.8))
 
+        self.stats = {
+            "emp": 0,
+            "ego": 0
+        }
+
         # "target_visible;target_distance;neighbour_visible;neighbour_visible_target;neighbour_distance;is_stuck;battery;certainty"
 
         self.vector = EVector([0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0])
@@ -234,8 +239,11 @@ class Robot(Subscriber):
 
     def _step3_decide(self) -> None:
         if self._step3_1_try_neighbors():
+            self.stats["emp"] += 1
             return
+
         self._step3_2_decide_without_neighbors()
+        self.stats["ego"] += 1
 
     def _step3_1_try_neighbors(self) -> bool:
         if not self._visible_robot_detections:

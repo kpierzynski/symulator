@@ -16,8 +16,9 @@ from view.world_controls_panel import WorldControlsPanel
 
 class World:
     BG_TEXTURE_PATH = Path(__file__).resolve().parent / "assets" / "bg.png"
+    ALL_ROBOTS_STILL_DURATION_S = 5.0
 
-    def __init__(self):
+    def __init__(self, random_seed: int | None = None):
         cfg = config
 
         window_cfg = cfg.get("window")
@@ -61,6 +62,10 @@ class World:
         self._dragged_robot: RobotView | None = None
         self._selected_robot: RobotView | None = None
         self._drag_offset: tuple[float, float] = (0.0, 0.0)
+        self._elapsed_time = 0.0
+        self._all_robots_still_time = 0.0
+        self._all_robots_still_reported = False
+        self._random_seed = random_seed
 
     def add_robot(self, view: RobotView) -> None:
         self.views.append(view)
@@ -75,6 +80,9 @@ class World:
         self.selectables.append(target)
 
     def update(self, dt: float) -> None:
+        self._elapsed_time += dt
+        all_robots_still = bool(self.views) and self._dragged_robot is None
+
         for view in self.views:
             if view is self._dragged_robot:
                 continue
@@ -82,7 +90,53 @@ class World:
             view.update_draw(dt, self)
             if self._collides_with_any(view):
                 view.x, view.y, view.heading = prev_pose
+            if self._pose_changed(prev_pose, (view.x, view.y, view.heading)):
+                all_robots_still = False
+
         self._update_bumper_sensors(dt)
+        self._update_all_robots_still_timer(dt, all_robots_still)
+
+    @staticmethod
+    def _pose_changed(
+        previous: tuple[float, float, float],
+        current: tuple[float, float, float],
+    ) -> bool:
+        return any(abs(before - after) > 0.000001 for before, after in zip(previous, current))
+
+    def _update_all_robots_still_timer(self, dt: float, all_robots_still: bool) -> None:
+        if self._all_robots_still_reported:
+            return
+
+        if all_robots_still:
+            self._all_robots_still_time += dt
+        else:
+            self._all_robots_still_time = 0.0
+
+        if self._all_robots_still_time >= self.ALL_ROBOTS_STILL_DURATION_S:
+            stopped_after = self._elapsed_time - self._all_robots_still_time
+            print(f"# Experiment report")
+            print(f"## Experiment #{self._random_seed}")
+            print(f"## Time: {stopped_after:.2f}s")
+            self._print_robot_stats_table()
+            self._all_robots_still_reported = True
+            self.running = False
+
+    def _print_robot_stats_table(self) -> None:
+        rows: list[tuple[int, int, int, int]] = []
+        for view in self.views:
+            ego = int(view.robot.stats.get("ego", 0))
+            emp = int(view.robot.stats.get("emp", 0))
+            rows.append((ego, emp, ego + emp, abs(ego - emp)))
+
+        totals = tuple(sum(row[index] for row in rows) for index in range(4))
+
+        print()
+        print("## Decision stats")
+        print("| ego | emp | sum | diff |")
+        print("| ---: | ---: | ---: | ---: |")
+        for row in rows:
+            print(f"| {row[0]} | {row[1]} | {row[2]} | {row[3]} |")
+        print(f"| {totals[0]} | {totals[1]} | {totals[2]} | {totals[3]} |")
 
     def _update_bumper_sensors(self, dt: float) -> None:
         for view in self.views:
