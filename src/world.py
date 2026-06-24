@@ -67,6 +67,8 @@ class World:
         self._all_robots_still_reported = False
         self._random_seed = random_seed
 
+        self._report_file = open(f"report_{random_seed}.txt", "w")
+
     def add_robot(self, view: RobotView) -> None:
         self.views.append(view)
         self.selectables.append(view)
@@ -114,29 +116,31 @@ class World:
 
         if self._all_robots_still_time >= self.ALL_ROBOTS_STILL_DURATION_S:
             stopped_after = self._elapsed_time - self._all_robots_still_time
-            print(f"# Experiment report")
-            print(f"## Experiment #{self._random_seed}")
-            print(f"## Time: {stopped_after:.2f}s")
+
+            self._report_file .write(f"# Experiment report\n")
+            self._report_file .write(f"## Experiment #{self._random_seed}\n")
+            self._report_file .write(f"## Time: {stopped_after:.2f}s\n")
+
             self._print_robot_stats_table()
             self._all_robots_still_reported = True
             self.running = False
 
     def _print_robot_stats_table(self) -> None:
-        rows: list[tuple[int, int, int, int]] = []
+        rows: list[tuple[int, int, int, int, int]] = []
         for view in self.views:
             ego = int(view.robot.stats.get("ego", 0))
             emp = int(view.robot.stats.get("emp", 0))
-            rows.append((ego, emp, ego + emp, abs(ego - emp)))
+            rows.append((view.robot.robot_id, ego, emp, ego + emp, abs(ego - emp)))
 
         totals = tuple(sum(row[index] for row in rows) for index in range(4))
 
-        print()
-        print("## Decision stats")
-        print("| ego | emp | sum | diff |")
-        print("| ---: | ---: | ---: | ---: |")
-        for row in rows:
-            print(f"| {row[0]} | {row[1]} | {row[2]} | {row[3]} |")
-        print(f"| {totals[0]} | {totals[1]} | {totals[2]} | {totals[3]} |")
+        with self._report_file as f:
+            f.write("\n## Decision stats\n")
+            f.write("| id | ego | emp | sum | diff |\n")
+            f.write("| --- | ---: | ---: | ---: | ---: |\n")
+            for row in rows:
+                f.write(f"| {row[0]} | {row[1]} | {row[2]} | {row[3]} | {row[4]} |\n")
+            f.write(f"| total | {totals[0]} | {totals[1]} | {totals[2]} | {totals[3]} |\n")
 
     def _update_bumper_sensors(self, dt: float) -> None:
         for view in self.views:

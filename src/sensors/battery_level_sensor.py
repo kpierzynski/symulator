@@ -9,8 +9,8 @@ class BatteryLevelSensor(Sensor):
         self,
         *,
         initial_level_percent: int = 100,
-        min_drop_interval_s: float = 1.0,
-        max_drop_interval_s: float = 2.0,
+        min_drop_interval_s: float = 10.0,
+        max_drop_interval_s: float = 20.0,
     ) -> None:
         super().__init__("BatteryLevelSensor")
         assert 0 <= initial_level_percent <= 100

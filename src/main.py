@@ -73,19 +73,21 @@ def main() -> None:
         )
     )
 
+    for x, y, width, height in [
+        (135.0, 45.0, 27.0, 194.0),
+        (300.0, 270.0, 35.0, 230.0),
+        # (177.0, 476.0, 138.0, 26.0),
+        (335.0, 230.0, 265.0, 40.0),
+        (335.0+265-32, 175.0, 32.0, 55.0),
+        # (567.0, 444.0, 34.0, 131.0),
+        (567.0, 451.0, 330.0, 33.0),
+        # (864.0, 360.0, 25.0, 90.0),
+        (803.0, 632.0, 28.0, 92.0),
+    ]:
+        _add_rect_obstacle(world, x, y, width, height)
+
     target = TargetFactory.create(position=(400.0, 300.0), radius=20.0)
     world.add_target(target)
-
-    obstacle = ObstacleFactory.create(
-        points=[(308, 171), (432, 171), (501, 212), (432, 253), (308, 253)],
-        picture={
-            "path": str(Path(__file__).with_name("assets").joinpath("obsticle.png")),
-            "scale": 0.5,
-            "rotation": 0.0,
-            "translation": (5.0, 0.0)
-        },
-    )
-    world.add_obstacle(obstacle)
 
     robots_cfg = config.get("robots")
     assert isinstance(robots_cfg, dict)
@@ -131,6 +133,25 @@ def _create_robot_without_spawn_collision(
         return RobotDrawableFactory.create(position=position, heading=heading)
 
     assert False, "Could not spawn robot without collision"
+
+
+def _add_rect_obstacle(
+    world: World,
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+) -> None:
+    world.add_obstacle(
+        ObstacleFactory.create(
+            points=[
+                (x, y),
+                (x + width, y),
+                (x + width, y + height),
+                (x, y + height),
+            ],
+        )
+    )
 
 
 def _collides_with_world(candidate: ICollidable, world: World) -> bool:

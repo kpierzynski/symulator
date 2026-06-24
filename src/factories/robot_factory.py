@@ -17,12 +17,22 @@ class RobotFactory:
         battery_sensor = BatteryLevelSensor()
         front_bumper = BumperSensor("front")
         rear_bumper = BumperSensor("rear")
+        left_bumper = BumperSensor("left")
+        right_bumper = BumperSensor("right")
         left_motor = Motor(name="left_motor")
         right_motor = Motor(name="right_motor")
         tower_led = TowerLed(name="tower_led")
         robot = Robot(
             robot_id=cls._next_id,
-            sensors=[distance_sensor, camera_sensor, battery_sensor, front_bumper, rear_bumper],
+            sensors=[
+                distance_sensor,
+                camera_sensor,
+                battery_sensor,
+                front_bumper,
+                rear_bumper,
+                left_bumper,
+                right_bumper,
+            ],
             actuators=[left_motor, right_motor, tower_led],
         )
 

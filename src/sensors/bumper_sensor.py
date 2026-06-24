@@ -11,7 +11,7 @@ from view.collision_system import CollisionSystem
 from view.drawable import Drawable
 
 Point = tuple[float, float]
-BumperPosition = Literal["front", "rear"]
+BumperPosition = Literal["front", "rear", "left", "right"]
 
 
 class _BumperProbe(ICollidable):
@@ -32,7 +32,7 @@ class BumperSensor(Sensor, Drawable):
         width: float = 32.0,
         depth: float = 9.0,
     ):
-        assert position in ("front", "rear")
+        assert position in ("front", "rear", "left", "right")
         assert width > 0.0
         assert depth > 0.0
 
@@ -61,32 +61,62 @@ class BumperSensor(Sensor, Drawable):
         color = (255, 70, 70) if self._pressed else (120, 120, 120)
         center_x = surface.get_width() // 2
         center_y = surface.get_height() // 2
-        direction = 1.0 if self.position == "front" else -1.0
         center_distance = self.ROBOT_RADIUS + (self.depth / 2.0)
-        rect = pygame.Rect(0, 0, int(self.depth), int(self.width))
-        rect.center = (int(center_x + center_distance * direction), center_y)
+        rect = self._local_rect(center_x, center_y, center_distance)
         pygame.draw.rect(surface, color, rect, 0)
 
     def _build_probe_polygon(self, robot_view) -> list[Point]:
         heading_rad = math.radians(robot_view.heading)
         forward = (math.cos(heading_rad), math.sin(heading_rad))
         right = (-forward[1], forward[0])
-        direction = 1.0 if self.position == "front" else -1.0
+        direction = self._direction()
 
         center_distance = self.ROBOT_RADIUS + (self.depth / 2.0)
-        center = (
-            robot_view.x + forward[0] * center_distance * direction,
-            robot_view.y + forward[1] * center_distance * direction,
-        )
-
         half_depth = self.depth / 2.0
         half_width = self.width / 2.0
+
+        if self.position in ("front", "rear"):
+            center = (
+                robot_view.x + forward[0] * center_distance * direction,
+                robot_view.y + forward[1] * center_distance * direction,
+            )
+            depth_axis = forward
+            width_axis = right
+        else:
+            center = (
+                robot_view.x + right[0] * center_distance * direction,
+                robot_view.y + right[1] * center_distance * direction,
+            )
+            depth_axis = right
+            width_axis = forward
+
         return [
-            self._offset(center, forward, right, -half_depth, -half_width),
-            self._offset(center, forward, right, half_depth, -half_width),
-            self._offset(center, forward, right, half_depth, half_width),
-            self._offset(center, forward, right, -half_depth, half_width),
+            self._offset(center, depth_axis, width_axis, -half_depth, -half_width),
+            self._offset(center, depth_axis, width_axis, half_depth, -half_width),
+            self._offset(center, depth_axis, width_axis, half_depth, half_width),
+            self._offset(center, depth_axis, width_axis, -half_depth, half_width),
         ]
+
+    def _local_rect(
+        self,
+        center_x: int,
+        center_y: int,
+        center_distance: float,
+    ) -> pygame.Rect:
+        direction = self._direction()
+        if self.position in ("front", "rear"):
+            rect = pygame.Rect(0, 0, int(self.depth), int(self.width))
+            rect.center = (int(center_x + center_distance * direction), center_y)
+            return rect
+
+        rect = pygame.Rect(0, 0, int(self.width), int(self.depth))
+        rect.center = (center_x, int(center_y + center_distance * direction))
+        return rect
+
+    def _direction(self) -> float:
+        if self.position in ("front", "right"):
+            return 1.0
+        return -1.0
 
     def _is_probe_pressed(self, probe: ICollidable, world, robot) -> bool:
         for view in world.views:
