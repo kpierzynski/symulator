@@ -1,4 +1,5 @@
 from pathlib import Path
+import math
 
 import pygame
 from config import config
@@ -126,21 +127,37 @@ class World:
             self.running = False
 
     def _print_robot_stats_table(self) -> None:
-        rows: list[tuple[int, int, int, int, int]] = []
+        rows: list[tuple[int, int, int, int, int, float]] = []
         for view in self.views:
             ego = int(view.robot.stats.get("ego", 0))
             emp = int(view.robot.stats.get("emp", 0))
-            rows.append((view.robot.robot_id, ego, emp, ego + emp, abs(ego - emp)))
+            distance = self._distance_to_closest_target(view)
+            rows.append((view.robot.robot_id, ego, emp, ego + emp, abs(ego - emp), distance))
 
-        totals = tuple(sum(row[index] for row in rows) for index in range(4))
+        total_ego = sum(row[1] for row in rows)
+        total_emp = sum(row[2] for row in rows)
+        total_sum = sum(row[3] for row in rows)
+        total_diff = sum(row[4] for row in rows)
+        total_distance = sum(row[5] for row in rows)
 
         with self._report_file as f:
             f.write("\n## Decision stats\n")
-            f.write("| id | ego | emp | sum | diff |\n")
-            f.write("| --- | ---: | ---: | ---: | ---: |\n")
+            f.write("| id | ego | emp | sum | diff | target_distance |\n")
+            f.write("| --- | ---: | ---: | ---: | ---: | ---: |\n")
             for row in rows:
-                f.write(f"| {row[0]} | {row[1]} | {row[2]} | {row[3]} | {row[4]} |\n")
-            f.write(f"| total | {totals[0]} | {totals[1]} | {totals[2]} | {totals[3]} |\n")
+                f.write(
+                    f"| {row[0]} | {row[1]} | {row[2]} | {row[3]} | "
+                    f"{row[4]} | {row[5]:.2f} |\n"
+                )
+            f.write(
+                f"| total | {total_ego} | {total_emp} | {total_sum} | "
+                f"{total_diff} | {total_distance:.2f} |\n"
+            )
+
+    def _distance_to_closest_target(self, view: RobotView) -> float:
+        if not self.targets:
+            return 0.0
+        return min(math.hypot(view.x - target.x, view.y - target.y) for target in self.targets)
 
     def _update_bumper_sensors(self, dt: float) -> None:
         for view in self.views:
