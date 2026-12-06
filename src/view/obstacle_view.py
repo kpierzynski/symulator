@@ -1,9 +1,8 @@
-from pathlib import Path
-
 import pygame
 from pygame import Surface
 
-from view.collidable import ICollidable
+from core.collidable import ICollidable
+from core.scene_objects import Obstacle
 from view.drawable import Drawable
 from view.ipicture import IPicture
 from view.inspectable import IInspectable, InspectableAction
@@ -12,15 +11,17 @@ from view.inspectable import IInspectable, InspectableAction
 class ObstacleView(Drawable, ICollidable, IInspectable, IPicture):
     def __init__(
         self,
-        obstacle_id: int,
-        points: list[tuple[float, float]],
+        obstacle_id: int | None = None,
+        points: list[tuple[float, float]] | None = None,
         picture: dict | None = None,
+        *,
+        model: Obstacle | None = None,
     ):
-        normalized_points = self._normalize_points(points)
-        self._validate_polygon(normalized_points)
-
-        self.obstacle_id = obstacle_id
-        self.points = normalized_points
+        if model is None:
+            if obstacle_id is None or points is None:
+                raise ValueError("An obstacle model or id and points are required")
+            model = Obstacle(obstacle_id, points)
+        self.model = model
         self._picture_angle_deg = 0.0
         self._has_picture = False
 
@@ -45,17 +46,19 @@ class ObstacleView(Drawable, ICollidable, IInspectable, IPicture):
         _ = dt, world
         pass
 
-    def draw(self, surface: Surface) -> None:
+    def draw(self, surface: Surface, scale: int = 1) -> None:
         if self._has_picture:
             self.draw_picture(
                 surface,
                 origin=(self.x, self.y),
                 angle=self._picture_angle_deg,
+                scale=scale,
             )
-        pygame.draw.lines(surface, (255, 255, 255), True, self.points, 1)
+        points = [(x * scale, y * scale) for x, y in self.points]
+        pygame.draw.lines(surface, (255, 255, 255), True, points, scale)
 
     def get_polygons(self) -> list[list[tuple[float, float]]]:
-        return [self.points]
+        return self.model.get_polygons()
 
     def get_inspectable_id(self) -> str:
         return f"obstacle:{self.obstacle_id}"
@@ -76,48 +79,29 @@ class ObstacleView(Drawable, ICollidable, IInspectable, IPicture):
     def get_actions(self) -> list[InspectableAction]:
         return []
 
+    def get_editable_fields(self) -> tuple[str, ...]:
+        return "x", "y"
+
+    @property
+    def obstacle_id(self) -> int:
+        return self.model.obstacle_id
+
+    @property
+    def points(self) -> list[tuple[float, float]]:
+        return self.model.points
+
     @property
     def x(self) -> float:
-        return sum(px for px, _ in self.points) / len(self.points)
+        return self.model.x
 
     @x.setter
     def x(self, value: float) -> None:
-        dx = value - self.x
-        self._translate(dx, 0.0)
+        self.model.x = value
 
     @property
     def y(self) -> float:
-        return sum(py for _, py in self.points) / len(self.points)
+        return self.model.y
 
     @y.setter
     def y(self, value: float) -> None:
-        dy = value - self.y
-        self._translate(0.0, dy)
-
-    @staticmethod
-    def _normalize_points(
-        points: list[tuple[float, float]],
-    ) -> list[tuple[float, float]]:
-        if len(points) >= 2 and points[0] == points[-1]:
-            return points[:-1]
-        return points
-
-    @staticmethod
-    def _validate_polygon(points: list[tuple[float, float]]) -> None:
-        if len(points) < 3:
-            raise ValueError("Obstacle polygon must have at least 3 edges.")
-
-        if len(set(points)) < 3:
-            raise ValueError("Obstacle polygon must contain at least 3 unique points.")
-
-        # Non-zero area check rejects degenerate / non-closed polygon definitions.
-        area2 = 0.0
-        for i in range(len(points)):
-            x1, y1 = points[i]
-            x2, y2 = points[(i + 1) % len(points)]
-            area2 += (x1 * y2) - (x2 * y1)
-        if area2 == 0.0:
-            raise ValueError("Obstacle polygon must form a closed non-degenerate figure.")
-
-    def _translate(self, dx: float, dy: float) -> None:
-        self.points = [(px + dx, py + dy) for px, py in self.points]
+        self.model.y = value

@@ -9,5 +9,6 @@ class Drawable(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def draw(self, surface: Surface) -> None:
+    def draw(self, surface: Surface, scale: int = 1) -> None:
+        """Draw in world units, multiplied by the rendering scale."""
         raise NotImplementedError

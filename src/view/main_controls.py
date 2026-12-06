@@ -1,124 +1,57 @@
-import pygame
-import pygame_gui
+"""Experiment controls and live status, drawn with Dear ImGui."""
 
-from config import config
-from view.icontrols import IControls
+import imgui
+
+from view.imgui_theme import ACCENT, MUTED, section_title
 
 
-class MainControls(IControls):
-    def __init__(self, ui_manager: pygame_gui.UIManager):
-        controls_panel_cfg = config.get("controls_panel")
-        assert isinstance(controls_panel_cfg, dict)
+class MainControls:
+    def __init__(self):
+        self.obstacles_enabled = True
+        self.empathy_enabled = True
+        self.paused = False
+        self.fit_requested = False
+        self.sidebar_visible = True
+        self._mouse_world_position = (0.0, 0.0)
+        self._elapsed_time = 0.0
+        self._random_seed: int | None = None
+        self._robot_count = 0
+        self._zoom = 1.0
+        self._fps = 0.0
 
-        self._window_x = int(controls_panel_cfg["padding_x"])
-        self._window_y = int(controls_panel_cfg["padding_y"])
-        self._window_width = int(controls_panel_cfg["width"])
-        self._content_padding = int(controls_panel_cfg["content_padding"])
-        self._label_width = int(controls_panel_cfg["label_width"])
-        self._row_height = int(controls_panel_cfg["row_height"])
-        self._row_gap = int(controls_panel_cfg["row_gap"])
-
-        self._window_height = (
-            (self._content_padding * 2)
-            + (self._row_height * 2)
-            + self._row_gap
-            + self._row_height
-        )
-        self._content_width = self._window_width - (self._content_padding * 2)
-        self._toggle_x = self._content_padding + self._label_width + self._row_gap
-        self._toggle_width = self._content_width - self._label_width - self._row_gap
-        self._mouse_row_y = self._content_padding + self._row_height + self._row_gap
-
-        self.ui_manager = ui_manager
-
-        self.ui_window = pygame_gui.elements.UIWindow(
-            rect=pygame.Rect(
-                self._window_x,
-                self._window_y,
-                self._window_width,
-                self._window_height,
-            ),
-            manager=self.ui_manager,
-            window_display_title="World Controls",
-            object_id="#main_controls_window",
-        )
-        self.ui_obstacles_label = pygame_gui.elements.UILabel(
-            relative_rect=pygame.Rect(
-                self._content_padding,
-                self._content_padding,
-                self._label_width,
-                self._row_height,
-            ),
-            text="Obstacles",
-            manager=self.ui_manager,
-            container=self.ui_window,
-        )
-        self.ui_toggle_obstacles = pygame_gui.elements.UIButton(
-            relative_rect=pygame.Rect(
-                self._toggle_x,
-                self._content_padding,
-                self._toggle_width,
-                self._row_height,
-            ),
-            text="",
-            manager=self.ui_manager,
-            container=self.ui_window,
-        )
-        self.ui_mouse_label = pygame_gui.elements.UILabel(
-            relative_rect=pygame.Rect(
-                self._content_padding,
-                self._mouse_row_y,
-                self._label_width,
-                self._row_height,
-            ),
-            text="Mouse (world)",
-            manager=self.ui_manager,
-            container=self.ui_window,
-        )
-        self.ui_mouse_value = pygame_gui.elements.UILabel(
-            relative_rect=pygame.Rect(
-                self._toggle_x,
-                self._mouse_row_y,
-                self._toggle_width,
-                self._row_height,
-            ),
-            text="(0.0, 0.0)",
-            manager=self.ui_manager,
-            container=self.ui_window,
-        )
-
-        self._obstacles_enabled = True
-        self._refresh_obstacles_ui()
-
-    @property
-    def obstacles_enabled(self) -> bool:
-        return self._obstacles_enabled
-
-    @property
-    def window_bottom(self) -> int:
-        return self._window_y + self._window_height
-
-    def process_event(self, event: pygame.event.Event) -> None:
-        if event.type == pygame_gui.UI_BUTTON_PRESSED and event.ui_element == self.ui_toggle_obstacles:
-            self._obstacles_enabled = not self._obstacles_enabled
-            self._refresh_obstacles_ui()
-
-    def update(self, dt: float) -> None:
-        _ = dt
-        pass
-
-    def draw(self, surface: pygame.Surface) -> None:
-        _ = surface
-        pass
-
-    def is_mouse_over(self, pos: tuple[int, int]) -> bool:
-        return self.ui_window.get_abs_rect().collidepoint(pos)
-
-    def _refresh_obstacles_ui(self) -> None:
-        if self._obstacles_enabled:
-            self.ui_toggle_obstacles.set_text("Hide")
-        else:
-            self.ui_toggle_obstacles.set_text("Show")
+    def set_status(self, *, elapsed: float, seed: int | None, robot_count: int, zoom: float, fps: float) -> None:
+        self._elapsed_time, self._random_seed = elapsed, seed
+        self._robot_count, self._zoom, self._fps = robot_count, zoom, fps
 
     def set_mouse_world_position(self, x: float, y: float) -> None:
-        self.ui_mouse_value.set_text(f"({x:.1f}, {y:.1f})")
+        self._mouse_world_position = (x, y)
+
+    def draw_toolbar(self, width: int) -> None:
+        imgui.text_colored("symulator", *ACCENT)
+        imgui.same_line(position=max(310, width - 310))
+        if imgui.button("Resume" if self.paused else "Pause", width=86):
+            self.paused = not self.paused
+        imgui.same_line()
+        if imgui.button("Fit scene", width=86):
+            self.fit_requested = True
+        imgui.same_line()
+        if imgui.button("Inspector", width=96):
+            self.sidebar_visible = not self.sidebar_visible
+
+    def draw_settings(self) -> None:
+        section_title("Experiment")
+        status = "PAUSED" if self.paused else "RUNNING"
+        color = (0.95, 0.72, 0.35, 1) if self.paused else ACCENT
+        imgui.text_colored(status, *color)
+        imgui.same_line()
+        imgui.text(f"{self._elapsed_time:7.2f} s  /  {self._robot_count} robots")
+        imgui.text_colored(f"Seed  {self._random_seed}", *MUTED)
+        _, self.obstacles_enabled = imgui.checkbox("Enable obstacles", self.obstacles_enabled)
+        _, self.empathy_enabled = imgui.checkbox("Enable empathy", self.empathy_enabled)
+
+    def draw_status_bar(self, width: int) -> None:
+        imgui.text_colored("drag robot to move  |  drag background to pan  |  wheel to zoom", *MUTED)
+        if width >= 1000:
+            imgui.same_line(position=width - 300)
+            x, y = self._mouse_world_position
+            imgui.text_colored(f"{x:.0f}, {y:.0f}   /   {self._zoom:.0%}   /   {self._fps:.0f} fps", *MUTED)

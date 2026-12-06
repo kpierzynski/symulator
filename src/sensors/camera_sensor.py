@@ -32,12 +32,8 @@ class CameraSensor(Sensor, Drawable):
     def update(self, dt: float, world, robot) -> None:
         detections: list[CameraDetection] = []
 
-        robot_view = self._find_robot_view(world, robot)
-        if robot_view is None:
-            return
-
-        origin = (robot_view.x, robot_view.y)
-        heading = robot_view.heading
+        origin = (robot.state.x, robot.state.y)
+        heading = robot.state.heading
 
         for object_type, object_id, detected_object, target_position in self._iter_detectable_objects(world, robot):
             dx = target_position[0] - origin[0]
@@ -74,44 +70,67 @@ class CameraSensor(Sensor, Drawable):
         _ = dt, world
         pass
 
-    def draw(self, surface: Surface) -> None:
-        center_x = surface.get_width() // 2
-        center_y = surface.get_height() // 2
-        camera_x = center_x
-        camera_y = center_y
+    def draw(self, surface: Surface, scale: int = 1) -> None:
+        self.draw_at(
+            surface,
+            origin=(surface.get_width() / (2 * scale), surface.get_height() / (2 * scale)),
+            heading=0.0,
+            scale=scale,
+        )
+
+    def draw_at(
+        self,
+        surface: Surface,
+        *,
+        origin: Point,
+        heading: float,
+        scale: int = 1,
+    ) -> None:
+        camera_x, camera_y = origin[0] * scale, origin[1] * scale
 
         half_fov_rad = math.radians(self.angle_deg / 2.0)
-        arc_segments = max(24, int(self.angle_deg))
+        heading_rad = math.radians(heading)
+        arc_segments = max(24, int(self.angle_deg * scale))
         arc_points: list[tuple[float, float]] = []
         for i in range(arc_segments + 1):
             t = i / arc_segments
-            angle = -half_fov_rad + (2.0 * half_fov_rad * t)
-            x = camera_x + math.cos(angle) * self.range_px
-            y = camera_y + math.sin(angle) * self.range_px
+            angle = heading_rad - half_fov_rad + (2.0 * half_fov_rad * t)
+            x = camera_x + math.cos(angle) * self.range_px * scale
+            y = camera_y + math.sin(angle) * self.range_px * scale
             arc_points.append((x, y))
 
         points: list[tuple[float, float]] = [(camera_x, camera_y), *arc_points]
+        # Draw directly at the final angle, without rotating a large raster layer.
+        # A local alpha surface preserves transparency when the destination is RGB.
+        left = math.floor(min(x for x, _ in points)) - scale
+        top = math.floor(min(y for _, y in points)) - scale
+        right = math.ceil(max(x for x, _ in points)) + scale + 1
+        bottom = math.ceil(max(y for _, y in points)) + scale + 1
+        bounds = pygame.Rect(left, top, right - left, bottom - top).clip(surface.get_clip())
+        if not bounds.width or not bounds.height:
+            return
+        layer = pygame.Surface(bounds.size, pygame.SRCALPHA)
+        local_points = [(x - bounds.x, y - bounds.y) for x, y in points]
+        local_arc = local_points[1:]
+        local_origin = local_points[0]
         fill_color = (80, 200, 255, 48)
         line_color = (120, 220, 255, 180)
-        pygame.draw.polygon(surface, fill_color, points)
-        pygame.draw.lines(surface, line_color, False, arc_points, 1)
-        pygame.draw.line(surface, line_color, (camera_x, camera_y), arc_points[0], 1)
-        pygame.draw.line(surface, line_color, (camera_x, camera_y), arc_points[-1], 1)
-
-    @staticmethod
-    def _find_robot_view(world, robot):
-        return next((view for view in world.views if view.robot is robot), None)
+        pygame.draw.polygon(layer, fill_color, local_points)
+        pygame.draw.lines(layer, line_color, False, local_arc, scale)
+        pygame.draw.line(layer, line_color, local_origin, local_arc[0], scale)
+        pygame.draw.line(layer, line_color, local_origin, local_arc[-1], scale)
+        surface.blit(layer, bounds.topleft)
 
     @staticmethod
     def _iter_detectable_objects(world, robot):
-        for view in world.views:
-            if view.robot is robot:
+        for other in world.robots:
+            if other is robot:
                 continue
             yield (
                 "robot",
-                view.robot.robot_id,
-                view.robot,
-                (view.x, view.y),
+                other.robot_id,
+                other,
+                (other.state.x, other.state.y),
             )
 
         for target in world.targets:

@@ -1,6 +1,8 @@
 import math
 from abc import ABC
-from typing import Callable
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Literal
 
 
 class Float(ABC):
@@ -166,14 +168,41 @@ class EVector(list[float]):
         self[7] = float(value)
 
 
-class Goal:
-    def __init__(self, *, name: str, vector: EVector, action: Callable, reward: float):
-        self.name = name
-        self.vector = vector
-        self.action = action
-        self.reward = reward
+class Action(StrEnum):
+    APPROACH_TARGET = "action_approach_target"
+    GROUPING = "action_grouping"
+    ESCAPE_STUCK = "action_escape_stuck"
+    RANDOM_WALK = "action_random_walk"
+    STOP_LOW_BATTERY = "action_stop_low_battery"
 
+
+@dataclass
+class Goal:
     name: str
     vector: EVector
-    action: Callable
+    action: Action
     reward: float
+
+
+@dataclass(frozen=True)
+class NeighbourObservation:
+    robot_id: int
+    vector: tuple[float, ...]
+    horizontal_position: float
+
+
+@dataclass(frozen=True)
+class Decision:
+    """Active action plus metadata about the decision attempted in this step."""
+
+    action: Action | None = None
+    goal_name: str | None = None
+    kind: Literal["emp", "ego"] | None = None
+    neighbour_id: int | None = None
+    neighbour_horizontal_position: float | None = None
+
+    @property
+    def display_name(self) -> str:
+        if self.action is None:
+            return ""
+        return f"{self.action.value}_{self.goal_name}"

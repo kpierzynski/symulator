@@ -1,25 +1,22 @@
 from __future__ import annotations
 
-from collections.abc import Callable
-
-from core.models import EVector
+from core.models import Action, EVector
 
 
 class LowerModule:
-    def __init__(self, robot):
-        self.robot = robot
-        self._rules: list[tuple[EVector, Callable]] = [
-            (EVector([0.5, 0.5, 0.5, 0.5, 0.5, 1.0, 0.5, 0.5]), self.robot.action_escape_stuck),
-            (EVector([0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.0, 0.5]), self.robot.action_stop_low_battery),
-            (EVector([1.0, 0.33, 0.5, 0.5, 0.5, 0.0, 0.5, 0.5]), self.robot.action_approach_target),
-            (EVector([0.5, 0.5, 1.0, 1.0, 0.5, 0.0, 0.5, 0.5]), self.robot.action_grouping),
-            (EVector([0.0, 0.5, 0.0, 0.5, 0.5, 0.0, 0.5, 0.5]), self.robot.action_random_walk),
+    def __init__(self):
+        self._rules: list[tuple[EVector, Action]] = [
+            (EVector([0.5, 0.5, 0.5, 0.5, 0.5, 1.0, 0.5, 0.5]), Action.ESCAPE_STUCK),
+            (EVector([0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.0, 0.5]), Action.STOP_LOW_BATTERY),
+            (EVector([1.0, 0.33, 0.5, 0.5, 0.5, 0.0, 0.5, 0.5]), Action.APPROACH_TARGET),
+            (EVector([0.5, 0.5, 1.0, 1.0, 0.5, 0.0, 0.5, 0.5]), Action.GROUPING),
+            (EVector([0.0, 0.5, 0.0, 0.5, 0.5, 0.0, 0.5, 0.5]), Action.RANDOM_WALK),
         ]
 
         assert len(self._rules)
 
-    def decide(self, vector: EVector) -> Callable:
-        first_vector, first_action = self._rules[0]
+    def decide(self, vector: EVector) -> Action:
+        _, first_action = self._rules[0]
         best_action = first_action
 
         best_distance = float("inf")

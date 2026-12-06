@@ -6,8 +6,8 @@ from pygame import Surface
 
 from core.event import Event
 from core.sensor import Sensor
-from view.collidable import ICollidable
-from view.collision_system import CollisionSystem
+from core.collidable import ICollidable
+from core.collision_system import CollisionSystem
 from view.drawable import Drawable
 
 Point = tuple[float, float]
@@ -43,13 +43,7 @@ class BumperSensor(Sensor, Drawable):
         self._pressed = False
 
     def update(self, dt: float, world, robot) -> None:
-        robot_view = self._find_robot_view(world, robot)
-        if robot_view is None:
-            self._pressed = False
-            self.publish(Event[bool](False))
-            return
-
-        probe = _BumperProbe(self._build_probe_polygon(robot_view))
+        probe = _BumperProbe(self._build_probe_polygon(robot.state))
         self._pressed = self._is_probe_pressed(probe, world, robot)
         self.publish(Event[bool](self._pressed))
 
@@ -57,16 +51,16 @@ class BumperSensor(Sensor, Drawable):
         _ = dt, world
         pass
 
-    def draw(self, surface: Surface) -> None:
+    def draw(self, surface: Surface, scale: int = 1) -> None:
         color = (255, 70, 70) if self._pressed else (120, 120, 120)
         center_x = surface.get_width() // 2
         center_y = surface.get_height() // 2
-        center_distance = self.ROBOT_RADIUS + (self.depth / 2.0)
-        rect = self._local_rect(center_x, center_y, center_distance)
+        center_distance = (self.ROBOT_RADIUS + (self.depth / 2.0)) * scale
+        rect = self._local_rect(center_x, center_y, center_distance, scale)
         pygame.draw.rect(surface, color, rect, 0)
 
-    def _build_probe_polygon(self, robot_view) -> list[Point]:
-        heading_rad = math.radians(robot_view.heading)
+    def _build_probe_polygon(self, robot_state) -> list[Point]:
+        heading_rad = math.radians(robot_state.heading)
         forward = (math.cos(heading_rad), math.sin(heading_rad))
         right = (-forward[1], forward[0])
         direction = self._direction()
@@ -77,15 +71,15 @@ class BumperSensor(Sensor, Drawable):
 
         if self.position in ("front", "rear"):
             center = (
-                robot_view.x + forward[0] * center_distance * direction,
-                robot_view.y + forward[1] * center_distance * direction,
+                robot_state.x + forward[0] * center_distance * direction,
+                robot_state.y + forward[1] * center_distance * direction,
             )
             depth_axis = forward
             width_axis = right
         else:
             center = (
-                robot_view.x + right[0] * center_distance * direction,
-                robot_view.y + right[1] * center_distance * direction,
+                robot_state.x + right[0] * center_distance * direction,
+                robot_state.y + right[1] * center_distance * direction,
             )
             depth_axis = right
             width_axis = forward
@@ -102,14 +96,15 @@ class BumperSensor(Sensor, Drawable):
         center_x: int,
         center_y: int,
         center_distance: float,
+        scale: int = 1,
     ) -> pygame.Rect:
         direction = self._direction()
         if self.position in ("front", "rear"):
-            rect = pygame.Rect(0, 0, int(self.depth), int(self.width))
+            rect = pygame.Rect(0, 0, round(self.depth * scale), round(self.width * scale))
             rect.center = (int(center_x + center_distance * direction), center_y)
             return rect
 
-        rect = pygame.Rect(0, 0, int(self.width), int(self.depth))
+        rect = pygame.Rect(0, 0, round(self.width * scale), round(self.depth * scale))
         rect.center = (center_x, int(center_y + center_distance * direction))
         return rect
 
@@ -119,17 +114,17 @@ class BumperSensor(Sensor, Drawable):
         return -1.0
 
     def _is_probe_pressed(self, probe: ICollidable, world, robot) -> bool:
-        for view in world.views:
-            if view.robot is robot:
+        for other in world.robots:
+            if other is robot:
                 continue
-            if CollisionSystem.is_colliding(probe, view):
+            if CollisionSystem.is_colliding(probe, other.state):
                 return True
 
         for target in world.targets:
             if CollisionSystem.is_colliding(probe, target):
                 return True
 
-        if world.controls_panel.obstacles_enabled:
+        if world.obstacles_enabled:
             for obstacle in world.obstacles:
                 if CollisionSystem.is_colliding(probe, obstacle):
                     return True
@@ -148,7 +143,3 @@ class BumperSensor(Sensor, Drawable):
             center[0] + (forward[0] * forward_offset) + (right[0] * right_offset),
             center[1] + (forward[1] * forward_offset) + (right[1] * right_offset),
         )
-
-    @staticmethod
-    def _find_robot_view(world, robot):
-        return next((view for view in world.views if view.robot is robot), None)

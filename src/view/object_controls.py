@@ -1,326 +1,122 @@
-import pygame
-import pygame_gui
+"""Inspector content shared by robot, target and obstacle tabs."""
 
-from config import config
-from view.icontrols import IControls
-from view.inspectable import IInspectable, InspectableAction
+import imgui
+
+from view.imgui_theme import ACCENT, MUTED, section_title
+from view.inspectable import IInspectable
+from view.robot_view import RobotView
 
 
-class ObjectControlsWindow(IControls):
-    def __init__(
-        self,
-        ui_manager: pygame_gui.UIManager,
-        selected: IInspectable,
-        position: tuple[int, int],
-    ):
-        controls_panel_cfg = config.get("controls_panel")
-        assert isinstance(controls_panel_cfg, dict)
+class ObjectInspector:
+    VECTOR_LABELS = (
+        "Target visible", "Target distance", "Neighbour visible", "Neighbour sees target",
+        "Neighbour distance", "Stuck", "Battery", "Certainty",
+    )
 
-        self._selected = selected
-        self._window_x = int(position[0])
-        self._window_y = int(position[1])
-        self._window_width = int(controls_panel_cfg["width"])
-        self._window_height = int(controls_panel_cfg["height"])
+    def __init__(self, selected: IInspectable):
+        self.selected = selected
+        self._field_values: dict[str, float] = {}
+        self._edited_fields: set[str] = set()
+        self._active_field: str | None = None
 
-        self._content_padding = int(controls_panel_cfg["content_padding"])
-        self._label_width = int(controls_panel_cfg["label_width"])
-        self._row_height = int(controls_panel_cfg["row_height"])
-        self._row_gap = int(controls_panel_cfg["row_gap"])
-
-        self._content_width = self._window_width - (self._content_padding * 2)
-        self._field_height = max(22, self._row_height - 6)
-        self._fields_inner_padding = self._row_gap
-        self._panel_content_width = self._content_width - (self._fields_inner_padding * 2)
-        self._entry_width = self._panel_content_width - self._label_width
-
-        self._selection_y = self._content_padding
-        self._fields_panel_y = self._selection_y + self._row_height + self._row_gap
-        self._fields_panel_height = (
-            self._window_height - self._fields_panel_y - self._content_padding
-        )
-
-        self.ui_manager = ui_manager
-        self.ui_window = pygame_gui.elements.UIWindow(
-            rect=pygame.Rect(
-                self._window_x,
-                self._window_y,
-                self._window_width,
-                self._window_height,
-            ),
-            manager=self.ui_manager,
-            window_display_title=f"Object: {self._selected.get_display_name()}",
-            object_id="#object_controls_window",
-        )
-        self.ui_selected_label = pygame_gui.elements.UILabel(
-            relative_rect=pygame.Rect(
-                self._content_padding,
-                self._selection_y,
-                self._content_width,
-                self._row_height,
-            ),
-            text=f"[SELECTED: {self._selected.get_display_name()}]",
-            manager=self.ui_manager,
-            container=self.ui_window,
-        )
-        self.ui_fields_scroll = pygame_gui.elements.UIScrollingContainer(
-            relative_rect=pygame.Rect(
-                self._content_padding,
-                self._fields_panel_y,
-                self._content_width,
-                self._fields_panel_height,
-            ),
-            manager=self.ui_manager,
-            container=self.ui_window,
-            allow_scroll_x=False,
-            allow_scroll_y=True,
-        )
-        self._fields_container = self.ui_fields_scroll.get_container()
-        self.ui_fields_scroll.set_scrollable_area_dimensions(
-            (self._content_width, self._fields_panel_height),
-        )
-
-        self._focused_entry: pygame_gui.elements.UITextEntryLine | None = None
-        self._field_labels: list[pygame_gui.elements.UILabel] = []
-        self._field_entries: dict[str, pygame_gui.elements.UITextEntryLine] = {}
-        self._action_buttons: list[pygame_gui.elements.UIButton] = []
-        self._action_by_button_id: dict[int, InspectableAction] = {}
-        self._dynamic_labels: list[pygame_gui.elements.UILabel] = []
-        self._rebuild_content()
-        self._refresh_ui(force=True)
-
-    @property
-    def inspectable_id(self) -> str:
-        return self._selected.get_inspectable_id()
-
-    def focus(self) -> None:
-        self.ui_window.focus()
-
-    def process_event(self, event: pygame.event.Event) -> None:
-        if event.type == pygame_gui.UI_BUTTON_PRESSED:
-            action = self._action_by_button_id.get(id(event.ui_element))
-            if action is not None:
-                self._commit_focused_entry()
-                action.execute()
-                self._rebuild_content()
-                self._refresh_ui(force=True)
-                return
-        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            clicked_entry = self._entry_at_pos(event.pos)
-            if clicked_entry is not self._focused_entry:
-                self._commit_focused_entry()
-                self._focused_entry = clicked_entry
-        elif event.type == pygame_gui.UI_TEXT_ENTRY_FINISHED:
-            self._commit_entry(event.ui_element)
-            if event.ui_element == self._focused_entry:
-                self._focused_entry = None
-            self._refresh_ui(force=True)
-
-    def update(self, dt: float) -> None:
-        _ = dt
-        self._refresh_ui(force=False)
-
-    def draw(self, surface: pygame.Surface) -> None:
-        _ = surface
-        pass
-
-    def is_mouse_over(self, pos: tuple[int, int]) -> bool:
-        return self.ui_window.get_abs_rect().collidepoint(pos)
-
-    def is_closed_by(self, event: pygame.event.Event) -> bool:
-        return event.type == pygame_gui.UI_WINDOW_CLOSE and event.ui_element == self.ui_window
-
-    def _rebuild_content(self) -> None:
-        for label in self._dynamic_labels:
-            label.kill()
-        for label in self._field_labels:
-            label.kill()
-        for entry in self._field_entries.values():
-            entry.kill()
-        for button in self._action_buttons:
-            button.kill()
-
-        self._dynamic_labels = []
-        self._field_labels = []
-        self._field_entries = {}
-        self._action_buttons = []
-        self._action_by_button_id = {}
-
-        y = self._fields_inner_padding
-
-        actions = self._selected.get_actions()
-        if actions:
-            actions_label = pygame_gui.elements.UILabel(
-                relative_rect=pygame.Rect(
-                    self._fields_inner_padding,
-                    y,
-                    self._panel_content_width,
-                    self._field_height,
-                ),
-                text="Actions",
-                manager=self.ui_manager,
-                container=self._fields_container,
-            )
-            self._dynamic_labels.append(actions_label)
-            y += self._row_height
-
-            for action in actions:
-                button = pygame_gui.elements.UIButton(
-                    relative_rect=pygame.Rect(
-                        self._fields_inner_padding,
-                        y,
-                        self._panel_content_width,
-                        self._row_height,
-                    ),
-                    text=action.label,
-                    manager=self.ui_manager,
-                    container=self._fields_container,
-                )
-                self._action_buttons.append(button)
-                self._action_by_button_id[id(button)] = action
-                y += self._row_height + self._row_gap
-
-            y += self._row_gap
-
-        fields = self._selected.get_fields()
-        if fields:
-            header_property = pygame_gui.elements.UILabel(
-                relative_rect=pygame.Rect(
-                    self._fields_inner_padding,
-                    y,
-                    self._label_width,
-                    self._field_height,
-                ),
-                text="Property",
-                manager=self.ui_manager,
-                container=self._fields_container,
-            )
-            header_value = pygame_gui.elements.UILabel(
-                relative_rect=pygame.Rect(
-                    self._fields_inner_padding + self._label_width,
-                    y,
-                    self._entry_width,
-                    self._field_height,
-                ),
-                text="Value",
-                manager=self.ui_manager,
-                container=self._fields_container,
-            )
-            self._dynamic_labels.append(header_property)
-            self._dynamic_labels.append(header_value)
-            y += self._row_height
-
-            for field_name in fields.keys():
-                label = pygame_gui.elements.UILabel(
-                    relative_rect=pygame.Rect(
-                        self._fields_inner_padding,
-                        y,
-                        self._label_width,
-                        self._field_height,
-                    ),
-                    text=f"{self._field_label(field_name)}:",
-                    manager=self.ui_manager,
-                    container=self._fields_container,
-                )
-                entry = pygame_gui.elements.UITextEntryLine(
-                    relative_rect=pygame.Rect(
-                        self._fields_inner_padding + self._label_width,
-                        y,
-                        self._entry_width,
-                        self._field_height,
-                    ),
-                    manager=self.ui_manager,
-                    container=self._fields_container,
-                )
-                self._field_labels.append(label)
-                self._field_entries[field_name] = entry
-                y += self._row_height
+    def draw(self) -> None:
+        imgui.text_colored(self.selected.get_display_name(), *ACCENT)
+        if isinstance(self.selected, RobotView):
+            self._draw_robot_summary(self.selected)
+        self._draw_actions()
+        section_title("Properties")
+        fields = self.selected.get_fields()
+        editable = self.selected.get_editable_fields()
+        imgui.columns(2, "editable_properties", border=False)
+        imgui.set_column_width(0, 100)
+        for name in editable:
+            if name in fields:
+                self._draw_numeric_field(name, float(fields[name]))
+        imgui.columns(1)
+        if isinstance(self.selected, RobotView):
+            self._draw_robot_state(self.selected)
+            self._draw_knowledge(self.selected)
         else:
-            empty_label = pygame_gui.elements.UILabel(
-                relative_rect=pygame.Rect(
-                    self._fields_inner_padding,
-                    y,
-                    self._panel_content_width,
-                    self._field_height,
-                ),
-                text="[NO MODIFIABLE PROPERTIES]",
-                manager=self.ui_manager,
-                container=self._fields_container,
-            )
-            self._dynamic_labels.append(empty_label)
+            for name, value in fields.items():
+                if name not in editable:
+                    imgui.text_wrapped(f"{self._field_label(name)}: {value}")
 
-        scroll_height = max(self._fields_panel_height, y + self._fields_inner_padding)
-        self.ui_fields_scroll.set_scrollable_area_dimensions(
-            (self._content_width, scroll_height),
-        )
+    def _draw_numeric_field(self, name: str, current_value: float) -> None:
+        if self._active_field != name and name not in self._edited_fields:
+            self._field_values[name] = current_value
+        imgui.text_colored(self._field_label(name), *MUTED)
+        imgui.next_column()
+        imgui.set_next_item_width(-1)
+        changed, value = imgui.input_float(f"##{name}", self._field_values[name], format="%.3f")
+        active = imgui.is_item_active()
+        if changed:
+            self._field_values[name] = value
+            self._edited_fields.add(name)
+        if active:
+            self._active_field = name
+        enter = active and imgui.is_key_pressed(imgui.get_io().key_map[imgui.KEY_ENTER])
+        if imgui.is_item_deactivated_after_edit() or enter:
+            self._commit_field(name)
+        if self._active_field == name and not active:
+            self._active_field = None
+        imgui.next_column()
 
-    def _refresh_ui(self, force: bool) -> None:
-        self.ui_selected_label.set_text(f"[SELECTED: {self._selected.get_display_name()}]")
-        fields = self._selected.get_fields()
-        if list(fields.keys()) != list(self._field_entries.keys()):
-            self._commit_focused_entry()
-            self._focused_entry = None
-            self._rebuild_content()
-            force = True
+    def _commit_field(self, name: str) -> None:
+        if name in self._edited_fields:
+            self.selected.set_numeric_field(name, self._field_values[name])
+            self._edited_fields.discard(name)
 
-        for field_name, value in fields.items():
-            entry = self._field_entries.get(field_name)
-            if entry is None:
-                continue
-            self._set_entry_text(entry, self._format_field_value(value), force)
+    def commit_edits(self) -> None:
+        for name in tuple(self._edited_fields):
+            self._commit_field(name)
+        self._active_field = None
 
-    def _commit_focused_entry(self) -> None:
-        if self._focused_entry is not None:
-            self._commit_entry(self._focused_entry)
-
-    def _commit_entry(self, ui_element: object) -> None:
-        field_name = self._field_for_entry(ui_element)
-        if field_name is None:
+    def _draw_actions(self) -> None:
+        actions = self.selected.get_actions()
+        if not actions:
             return
-        entry = self._field_entries[field_name]
-        value = self._parse_float(entry.get_text())
-        if value is None:
-            return
-        self._selected.set_numeric_field(field_name, value)
-
-    def _field_for_entry(self, entry_obj: object) -> str | None:
-        for field_name, entry in self._field_entries.items():
-            if entry is entry_obj:
-                return field_name
-        return None
-
-    def _entry_at_pos(
-        self,
-        pos: tuple[int, int],
-    ) -> pygame_gui.elements.UITextEntryLine | None:
-        for entry in self._field_entries.values():
-            if entry.get_abs_rect().collidepoint(pos):
-                return entry
-        return None
-
-    def _set_entry_text(
-        self,
-        entry: pygame_gui.elements.UITextEntryLine,
-        text: str,
-        force: bool,
-    ) -> None:
-        if not force and self._focused_entry == entry:
-            return
-        if entry.get_text() != text:
-            entry.set_text(text)
+        section_title("Controls")
+        available = imgui.get_content_region_available_width()
+        for index, action in enumerate(actions):
+            if index % 2:
+                imgui.same_line()
+            last_single_button = index == len(actions) - 1 and index % 2 == 0
+            width = available if last_single_button else (available - imgui.get_style().item_spacing.x) / 2
+            if imgui.button(action.label, width=width):
+                self.commit_edits()
+                action.execute()
 
     @staticmethod
-    def _field_label(field_name: str) -> str:
-        return field_name.replace("_", " ").title()
+    def _draw_robot_summary(view: RobotView) -> None:
+        robot = view.robot
+        action = robot.decision.action
+        label = action.value.removeprefix("action_").replace("_", " ").capitalize() if action else "Idle"
+        imgui.text_wrapped(label)
+        emp, ego = robot.stats["emp"], robot.stats["ego"]
+        imgui.text_colored(f"Decisions   {emp} empathetic  /  {ego} individual", *MUTED)
+
+    def _draw_robot_state(self, view: RobotView) -> None:
+        if imgui.collapsing_header("Internal state", flags=imgui.TREE_NODE_DEFAULT_OPEN)[0]:
+            imgui.columns(2, "state_vector", border=False)
+            imgui.set_column_width(0, 170)
+            for label, value in zip(self.VECTOR_LABELS, view.robot.vector):
+                imgui.text_colored(label, *MUTED)
+                imgui.next_column()
+                imgui.progress_bar(max(0.0, min(1.0, value)), size=(-1, 18), overlay=f"{value:.2f}")
+                imgui.next_column()
+            imgui.columns(1)
 
     @staticmethod
-    def _format_field_value(value: object) -> str:
-        if isinstance(value, (int, float)):
-            return f"{float(value):.2f}"
-        return str(value)
+    def _draw_knowledge(view: RobotView) -> None:
+        knowledge = view.robot.knowledge
+        if imgui.collapsing_header(f"Knowledge ({len(knowledge)})")[0]:
+            for index, goal in enumerate(knowledge):
+                if imgui.tree_node(f"{goal.name}##knowledge_{index}"):
+                    imgui.text_wrapped(goal.action.value.removeprefix("action_"))
+                    imgui.text(f"Reward  {goal.reward:.2f}")
+                    imgui.text_wrapped(str(list(goal.vector)))
+                    imgui.tree_pop()
 
     @staticmethod
-    def _parse_float(text: str) -> float | None:
-        try:
-            return float(text.strip())
-        except (TypeError, ValueError):
-            return None
+    def _field_label(name: str) -> str:
+        return name.replace("_", " ").capitalize()

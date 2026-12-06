@@ -29,6 +29,10 @@ class IInspectable(ABC):
     def set_numeric_field(self, name: str, value: float) -> None:
         raise NotImplementedError
 
+    def get_editable_fields(self) -> tuple[str, ...]:
+        """Numeric fields which the inspector may edit, in display order."""
+        return ()
+
     @abstractmethod
     def get_actions(self) -> list[InspectableAction]:
         raise NotImplementedError

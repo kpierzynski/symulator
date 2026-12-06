@@ -2,7 +2,7 @@ import math
 
 from pygame import Surface
 
-from core.publisher import Event
+from core.event import Event
 from core.sensor import Sensor
 from view.drawable import Drawable
 
@@ -28,16 +28,12 @@ class DistanceSensor(Sensor, Drawable):
         _ = dt, world
         pass
 
-    def draw(self, surface: Surface) -> None:
-        _ = surface
+    def draw(self, surface: Surface, scale: int = 1) -> None:
+        _ = surface, scale
         pass
 
     def _distance_to_closest_obstacle(self, world, robot) -> float:
-        robot_view = self._find_robot_view(world, robot)
-        if robot_view is None:
-            return self._max_range
-
-        x, y, heading_deg = robot_view.x, robot_view.y, robot_view.heading
+        x, y, heading_deg = robot.state.pose
         heading_rad = math.radians(heading_deg)
         ray_direction = (math.cos(heading_rad), math.sin(heading_rad))
 
@@ -61,10 +57,6 @@ class DistanceSensor(Sensor, Drawable):
                         closest = min(closest, distance)
 
         return closest
-
-    @staticmethod
-    def _find_robot_view(world, robot):
-        return next((view for view in world.views if view.robot is robot), None)
 
     @staticmethod
     def _ray_segment_distance(

@@ -19,13 +19,8 @@ class IPicture:
         self._picture_rotation_offset_deg = picture_rotation_offset_deg
         self._picture_translation_offset = picture_translation_offset
 
-        loaded_image = pygame.image.load(str(self._picture_path)).convert_alpha()
-        target_size = (
-            max(1, int(loaded_image.get_width() * self._picture_scale)),
-            max(1, int(loaded_image.get_height() * self._picture_scale)),
-        )
-        loaded_image = pygame.transform.smoothscale(loaded_image, target_size)
-        self._picture_surface = loaded_image
+        # Always transform the original so zoom and rotation retain its detail.
+        self._picture_surface = pygame.image.load(str(self._picture_path)).convert_alpha()
 
     def draw_picture(
             self,
@@ -33,6 +28,7 @@ class IPicture:
             *,
             origin: tuple[float, float],
             angle: float,
+            scale: int = 1,
     ) -> None:
         angle_rad = math.radians(angle)
         tx, ty = self._picture_translation_offset
@@ -41,11 +37,12 @@ class IPicture:
             origin[1] + (tx * math.sin(angle_rad)) + (ty * math.cos(angle_rad)),
         )
 
-        rotated_picture = pygame.transform.rotate(
+        rotated_picture = pygame.transform.rotozoom(
             self._picture_surface,
             -angle + self._picture_rotation_offset_deg,
+            self._picture_scale * scale,
         )
         picture_rect = rotated_picture.get_rect(
-            center=(int(translated_origin[0]), int(translated_origin[1])),
+            center=(round(translated_origin[0] * scale), round(translated_origin[1] * scale)),
         )
         surface.blit(rotated_picture, picture_rect.topleft)

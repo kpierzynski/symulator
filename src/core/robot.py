@@ -1,20 +1,25 @@
-import random
 from collections import deque
+import random
+from typing import TYPE_CHECKING
 
 from actuators.tower_led import TowerLed
-from config import config
 from core.actuator import Actuator
-from core.lower_module import LowerModule
-from core.models import EVector, Goal
+from core.empathy_policy import EmpathyPolicy
+from core.models import Decision, EVector, Goal, NeighbourObservation
+from core.robot_state import RobotState
 from core.sensor import Sensor
 from core.subscriber import Subscriber, Event
-from core.utils import fuzzy_similarity
 from sensors.battery_level_sensor import BatteryLevelSensor
 from sensors.bumper_sensor import BumperSensor
 from sensors.camera_sensor import CameraDetection, CameraSensor
 
+if TYPE_CHECKING:
+    from simulation import Simulation
+
 
 class Robot(Subscriber):
+    """Sensor integration and actuator control; decisions belong to the policy."""
+
     STUCK_BUMPER_TIME_S = 3.0
     TARGET_STOP_DISTANCE = 0.2
     GROUP_STOP_DISTANCE = 0.2
@@ -22,82 +27,46 @@ class Robot(Subscriber):
     ESCAPE_REVERSE_TIME_S = 0.8
     ESCAPE_TURN_TIME_S = 1.0
 
-    def __init__(self, robot_id: int, sensors: list[Sensor], actuators: list[Actuator]):
+    def __init__(
+        self,
+        robot_id: int,
+        sensors: list[Sensor],
+        actuators: list[Actuator],
+        *,
+        state: RobotState | None = None,
+        policy: EmpathyPolicy | None = None,
+    ):
         self.robot_id = robot_id
         self.sensors = sensors
         self.actuators = actuators
-        self.current_action_name = ""
+        self.state = state if state is not None else RobotState()
+        self.policy = policy if policy is not None else EmpathyPolicy()
+        self.decision = Decision()
+        self.vector = EVector(list(self.policy.vector))
         self._movement_enabled = True
-        thresholds = config.get("thresholds")
-        assert isinstance(thresholds, dict)
-        self._similarity_threshold = float(thresholds.get("similarity_threshold", 0.55))
-        self._state_change_limit = float(thresholds.get("state_change_limit", 0.2))
-        self._novelty_threshold = float(thresholds.get("novelty_threshold", 0.8))
-
-        self.stats = {
-            "emp": 0,
-            "ego": 0
-        }
-
-        # "target_visible;target_distance;neighbour_visible;neighbour_visible_target;neighbour_distance;is_stuck;battery;certainty"
-
-        self.vector = EVector([0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0])
-        self.goals: list[Goal] = [
-            Goal(
-                name="approach_target",
-                vector=EVector([1, 0.33, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]),
-                action=self.action_approach_target,
-                reward=1.0,
-            ),
-            Goal(
-                name="grouping",
-                vector=EVector([0.5, 0.5, 1, 1, 0.5, 0.5, 0.5, 0.5]),
-                action=self.action_grouping,
-                reward=1.0,
-            ),
-            Goal(
-                name="disperse",
-                vector=EVector([0, 1, 1, 0, 0, 1, 0.5, 0.5]),
-                action=self.action_escape_stuck,
-                reward=1.0,
-            ),
-            Goal(
-                name="random_walk",
-                vector=EVector([0.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]),
-                action=self.action_random_walk,
-                reward=1.0,
-            ),
-            # "target_visible;target_distance;neighbour_visible;neighbour_visible_target;neighbour_distance;is_stuck;battery;certainty"
-            Goal(
-                name="escape_stuck",
-                vector=EVector([0, 1, 0.5, 0, 0.5, 1, 0.5, 0.5]),
-                action=self.action_escape_stuck,
-                reward=1.0,
-            ),
-            Goal(
-                name="stop_low_battery",
-                vector=EVector([0, 1, 0.5, 0.5, 0.5, 0.5, 0, 0.5]),
-                action=self.action_stop_low_battery,
-                reward=1.0,
-            )
-        ]
-        self.experience: list[Goal] = []
-        self.lower_module = LowerModule(self)
-        self._active_goal: Goal | None = None
-
         self._target_horizontal_position: float | None = None
         self._neighbour_horizontal_position: float | None = None
         self._visible_robot_detections: list[CameraDetection] = []
         self._bumper_pressed: dict[str, bool] = {}
         self._bumper_pressed_elapsed = 0.0
         self._target_seen_history: deque[bool] = deque(maxlen=5)
-
         self._random_walk_elapsed = self.RANDOM_WALK_INTERVAL_S
         self._escape_elapsed = 0.0
         self._escape_turn_direction = random.choice((-1.0, 1.0))
-
         for sensor in self.sensors:
             sensor.subscribe(self)
+
+    @property
+    def current_action_name(self) -> str:
+        return self.decision.display_name
+
+    @property
+    def stats(self) -> dict[str, int]:
+        return self.policy.stats
+
+    @property
+    def knowledge(self) -> list[Goal]:
+        return self.policy.knowledge
 
     def message(self, sender: object, event: Event) -> None:
         if isinstance(sender, CameraSensor):
@@ -177,43 +146,47 @@ class Robot(Subscriber):
         self.vector.neighbour_distance = robot_distance
         self.vector.certainty = certainty
 
-    def update(self, dt: float, world) -> None:
+    def update(self, dt: float, world: "Simulation") -> None:
         self._target_horizontal_position = None
         self._neighbour_horizontal_position = None
         self._visible_robot_detections = []
-
-        # step 0) snapshot current vector
-        previous_vector = self._step0_snapshot_vector()
-
-        # step 1) assess internal state
-        current_vector = self._step1_assess_internal_state(dt, world)
-
-        # step 2) check if any significant change occur in vector (STATE_CHANGE_LIMIT threshold)
-        has_significant_change = self._step2_has_significant_change(previous_vector, current_vector)
-
-        if has_significant_change:
-            # step 3) check if any neighbors nearby
-            # step 3.1) they are
-            # step 3.2) they are not
-            self._step3_decide()
-
-        # step 4) learn
-        self._step4_learn()
-
-        # step 5) execute selected action
-        self._step5_execute_active_action(dt)
-
-        # step 6) update actuators
-        self._step6_update_actuators(dt)
-
-    def _step0_snapshot_vector(self) -> EVector:
-        return EVector(list(self.vector))
-
-    def _step1_assess_internal_state(self, dt: float, world) -> EVector:
         for sensor in self.sensors:
             sensor.update(dt, world, self)
         self._update_stuck_state(dt)
-        return self.vector
+
+        neighbours = [
+            NeighbourObservation(
+                robot_id=detection.object_id,
+                vector=tuple(detection.object.vector),
+                horizontal_position=detection.horizontal_position,
+            )
+            for detection in self._visible_robot_detections
+        ]
+        self.decision = self.policy.step(self.vector, neighbours, dt)
+        if self.decision.neighbour_horizontal_position is not None:
+            self._neighbour_horizontal_position = self.decision.neighbour_horizontal_position
+
+        # step 5) execute the action selected by the empathy policy
+        if self.decision.action is not None:
+            action = getattr(self, self.decision.action.value)
+            action(
+                horizontal_position=self._target_horizontal_position,
+                neighbour_horizontal_position=self._neighbour_horizontal_position,
+                dt=dt,
+            )
+
+        # step 6) update actuators
+        for actuator in self.actuators:
+            actuator.update(dt)
+
+    def get_motor_input(self, name: str) -> float:
+        if not self._movement_enabled:
+            return 0.0
+        for actuator in self.actuators:
+            if actuator.name == name:
+                value = actuator.get_input()
+                return float(value) if value is not None else 0.0
+        return 0.0
 
     def _update_stuck_state(self, dt: float) -> None:
         if any(self._bumper_pressed.values()):
@@ -225,146 +198,6 @@ class Robot(Subscriber):
             1.0 if self._bumper_pressed_elapsed >= self.STUCK_BUMPER_TIME_S else 0.0
         )
         self._sync_tower_led()
-
-    def _step2_has_significant_change(
-            self,
-            previous_vector: EVector,
-            current_vector: EVector,
-    ) -> bool:
-        assert len(previous_vector) == len(current_vector)
-        for previous, current in zip(previous_vector, current_vector):
-            if abs(current - previous) > self._state_change_limit:
-                return True
-        return False
-
-    def _step3_decide(self) -> None:
-        if self._step3_1_try_neighbors():
-            self.stats["emp"] += 1
-            return
-
-        self._step3_2_decide_without_neighbors()
-        self.stats["ego"] += 1
-
-    def _step3_1_try_neighbors(self) -> bool:
-        if not self._visible_robot_detections:
-            return False
-
-        own_goal, _ = self._best_knowledge_match(self.vector)
-        if own_goal is None:
-            return False
-
-        best_candidate: tuple[Goal, CameraDetection] | None = None
-        best_candidate_reward = float("-inf")
-
-        for detection in self._visible_robot_detections:
-            assert isinstance(detection.object, Robot)
-            projected_vector = self._project_own_x_with_neighbor_y(detection.object)
-            projected_goal, _ = self._best_knowledge_match(projected_vector)
-            if projected_goal is None:
-                continue
-
-            if own_goal.reward <= projected_goal.reward:
-                if projected_goal.reward > best_candidate_reward:
-                    best_candidate = (projected_goal, detection)
-                    best_candidate_reward = projected_goal.reward
-
-        if best_candidate is None:
-            return False
-
-        selected_goal, selected_detection = best_candidate
-        self._neighbour_horizontal_position = selected_detection.horizontal_position
-        self._activate_goal(selected_goal)
-        return True
-
-    def _step3_2_decide_without_neighbors(self) -> None:
-        best_goal, best_similarity = self._best_knowledge_match(self.vector)
-        if best_goal is None:
-            return
-
-        if best_similarity <= self._similarity_threshold:
-            return
-
-        self._activate_goal(best_goal)
-
-    def _activate_goal(self, goal: Goal) -> None:
-        self._active_goal = goal
-        self.current_action_name = f"{goal.action.__name__}_{goal.name}"
-
-    def _step5_execute_active_action(self, dt: float) -> None:
-        if self._active_goal is None:
-            self.current_action_name = ""
-            return
-
-        self._active_goal.action(
-            horizontal_position=self._target_horizontal_position,
-            neighbour_horizontal_position=self._neighbour_horizontal_position,
-            dt=dt,
-        )
-
-    def _step6_update_actuators(self, dt: float) -> None:
-        for actuator in self.actuators:
-            actuator.update(dt)
-
-    def _project_own_x_with_neighbor_y(self, neighbor_robot: "Robot") -> EVector:
-        projected = EVector(list(self.vector))
-        projected.is_stuck = neighbor_robot.vector.is_stuck
-        projected.battery = neighbor_robot.vector.battery
-        projected.certainty = neighbor_robot.vector.certainty
-        return projected
-
-    def _best_knowledge_match(self, vector: EVector) -> tuple[Goal | None, float]:
-        best_goal: Goal | None = None
-        best_similarity = -1.0
-
-        for goal in self.knowledge:
-            similarity = fuzzy_similarity(tuple(vector), tuple(goal.vector))
-            if similarity > best_similarity:
-                best_similarity = similarity
-                best_goal = goal
-
-        return best_goal, best_similarity
-
-    def _step4_learn(self) -> None:
-        if self._boost_exact_knowledge_match():
-            return
-
-        _, max_knowledge_similarity = self._best_knowledge_match(self.vector)
-        if max_knowledge_similarity > self._novelty_threshold:
-            return
-
-        action = self.lower_module.decide(self.vector)
-        if action is None:
-            return
-
-        reward = self._max_similarity_to_goals(self.vector)
-        reward = 0.55 # how to deal with it?
-        self.experience.append(
-            Goal(
-                name=f"experience_{len(self.experience) + 1}",
-                vector=EVector(list(self.vector)),
-                action=action,
-                reward=reward,
-            )
-        )
-
-    def _boost_exact_knowledge_match(self) -> bool:
-        for goal in self.knowledge:
-            if list(goal.vector) == list(self.vector):
-                goal.reward = min(1.0, goal.reward + 0.1)
-                return True
-        return False
-
-    def _max_similarity_to_goals(self, vector: EVector) -> float:
-        best_similarity = -1.0
-        for goal in self.goals:
-            similarity = fuzzy_similarity(tuple(vector), tuple(goal.vector))
-            if similarity > best_similarity:
-                best_similarity = similarity
-        return best_similarity
-
-    @property
-    def knowledge(self) -> list[Goal]:
-        return [*self.goals, *self.experience]
 
     def action_random_walk(self, *args, **kwargs) -> None:
         dt = self._action_dt(args, kwargs)
