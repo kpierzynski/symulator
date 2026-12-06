@@ -42,7 +42,7 @@ class Motor(Actuator[float], Drawable):
         origin_x = surface.get_width() // 2
         origin_y = surface.get_height() // 2
         center = (round(origin_x + offset_x * scale), round(origin_y + offset_y * scale))
-        pygame.draw.rect(surface, color, (center[0] - 8 * scale, center[1] - 3 * scale, 16 * scale, 6 * scale))
+        pygame.draw.circle(surface, color, center, 3 * scale)
 
     def _get_local_offset(self) -> tuple[float, float]:
         if self.name == "left_motor":

@@ -97,5 +97,5 @@ The existing obstacle toggle is forwarded to `simulation.obstacles_enabled`; its
 preserved. Changing these experiment rules is separate from this structural refactor.
 
 Run all tests with `python -m unittest discover -s tests -v`. The regression fixture in
-`tests/fixtures/simulation_reference.json` records hashes of pre-refactor trajectories for three seeds,
+`tests/fixtures/simulation_reference.json` records hashes of ego-mode trajectories for three seeds,
 including poses, state vectors, knowledge, actions, actuators, bumper states, counters and RNG state.

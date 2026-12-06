@@ -1,9 +1,9 @@
 window:
-  width: 1000
-  height: 760
+  width: 800
+  height: 600
 world:
-  width: 1000
-  height: 760
+  width: 800
+  height: 600
 robots:
   count: 10
   spawn_attempts: 100
@@ -20,7 +20,7 @@ robot_marker:
 fps: 24
 rendering:
   # 1 disables supersampling; 2 renders at twice the resolution on each axis.
-  supersampling: 2
+  supersampling: 3
 background:
   color: [30,30,30]
 controls_panel:

@@ -107,11 +107,9 @@ class EmpathyPolicy:
         best_neighbour = None
         best_reward = float("-inf")
         for neighbour in neighbours:
-            projected = EVector(list(self.vector))
-            neighbour_vector = EVector(list(neighbour.vector))
-            projected.is_stuck = neighbour_vector.is_stuck
-            projected.battery = neighbour_vector.battery
-            projected.certainty = neighbour_vector.certainty
+            projected = EVector(list(neighbour.vector))
+            projected.battery = self.vector.battery
+            projected.certainty = self.vector.certainty
             goal, _ = self._best_knowledge_match(projected)
             if goal is not None and own_goal.reward <= goal.reward and goal.reward > best_reward:
                 best_goal, best_neighbour, best_reward = goal, neighbour, goal.reward

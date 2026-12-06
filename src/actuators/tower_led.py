@@ -47,8 +47,8 @@ class TowerLed(Actuator[int], Drawable):
         return "".join(reversed(digits)).zfill(self.LENGTH)
 
     def draw(self, surface: Surface, scale: int = 1) -> None:
-        led_width = 8 * scale
-        led_height = 10 * scale
+        led_width = 4 * scale
+        led_height = 4 * scale
         led_gap = 2 * scale
 
         strip_width = (self.LENGTH * led_width) + ((self.LENGTH - 1) * led_gap)

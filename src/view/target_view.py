@@ -1,6 +1,5 @@
 from pathlib import Path
 
-import pygame
 from pygame import Surface
 
 from core.collidable import ICollidable
@@ -11,7 +10,7 @@ from view.ipicture import IPicture
 
 
 class TargetView(Drawable, ICollidable, IInspectable, IPicture):
-    IMAGE_PATH = Path(__file__).resolve().parent.parent / "assets" / "target.png"
+    IMAGE_PATH = Path(__file__).resolve().parent.parent / "assets" / "target-v2.png"
     IMAGE_SCALE = 0.6
     IMAGE_ROTATION_DEG = 0.0
     IMAGE_TRANSLATION = (5.0, -5.0)
@@ -44,14 +43,6 @@ class TargetView(Drawable, ICollidable, IInspectable, IPicture):
 
     def draw(self, surface: Surface, scale: int = 1) -> None:
         self.draw_picture(surface, origin=(self.x, self.y), angle=self.IMAGE_ROTATION_DEG, scale=scale)
-
-        pygame.draw.circle(
-            surface,
-            (255, 210, 80),
-            (round(self.x * scale), round(self.y * scale)),
-            round(self.radius * scale),
-            2 * scale,
-        )
 
     def get_polygons(self) -> list[list[tuple[float, float]]]:
         return self.model.get_polygons()

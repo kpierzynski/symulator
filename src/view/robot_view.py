@@ -6,6 +6,7 @@ import pygame
 from pygame import Surface
 
 from core.robot import Robot
+from sensors.bumper_sensor import BumperSensor
 from sensors.camera_sensor import CameraSensor
 from view.collidable import ICollidable
 from view.drawable import Drawable
@@ -16,7 +17,7 @@ from view.ipicture import IPicture
 class RobotView(Drawable, ICollidable, IInspectable, IPicture):
     # Only body-mounted indicators need rotation; camera sectors draw in world space.
     ACTUATOR_LAYER_SIZE = 100
-    IMAGE_PATH = Path(__file__).resolve().parent.parent / "assets" / "robot.png"
+    IMAGE_PATH = Path(__file__).resolve().parent.parent / "assets" / "robot-v2.png"
     IMAGE_SCALE = 0.35
     IMAGE_ROTATION_OFFSET_DEG = -90.0
     IMAGE_TRANSLATION = (0.0, 0.0)
@@ -79,7 +80,6 @@ class RobotView(Drawable, ICollidable, IInspectable, IPicture):
     def draw(self, surface: Surface, scale: int = 1) -> None:
         color = (255, 255, 255)
         center = (round(self.x * scale), round(self.y * scale))
-        pygame.draw.circle(surface, color, center, 20 * scale, scale)
 
         nose_length = 24
         heading_rad = math.radians(self.heading)
@@ -87,25 +87,30 @@ class RobotView(Drawable, ICollidable, IInspectable, IPicture):
         nose_y = self.y + math.sin(heading_rad) * nose_length
         pygame.draw.line(surface, color, center, (round(nose_x * scale), round(nose_y * scale)), scale)
 
-        self.draw_picture(surface, origin=(self.x, self.y), angle=self.heading, scale=scale)
-
         layer_size = self.ACTUATOR_LAYER_SIZE * scale
         if self._actuator_layer.get_size() != (layer_size, layer_size):
             self._actuator_layer = pygame.Surface((layer_size, layer_size), pygame.SRCALPHA)
+        bumpers = [sensor for sensor in self.robot.sensors if isinstance(sensor, BumperSensor)]
+        if bumpers:
+            self._actuator_layer.fill((0, 0, 0, 0))
+            for bumper in bumpers:
+                bumper.draw(self._actuator_layer, scale=scale)
+            self._blit_rotated_layer(surface, center)
+
+        self.draw_picture(surface, origin=(self.x, self.y), angle=self.heading, scale=scale)
+
         self._actuator_layer.fill((0, 0, 0, 0))
         for sensor in self.robot.sensors:
             if isinstance(sensor, CameraSensor):
                 sensor.draw_at(surface, origin=(self.x, self.y), heading=self.heading, scale=scale)
-            elif isinstance(sensor, Drawable):
+            elif isinstance(sensor, Drawable) and not isinstance(sensor, BumperSensor):
                 sensor.draw(self._actuator_layer, scale=scale)
 
         for actuator in self.robot.actuators:
             if isinstance(actuator, Drawable):
                 actuator.draw(self._actuator_layer, scale=scale)
 
-        rotated_layer = pygame.transform.rotozoom(self._actuator_layer, -self.heading, 1.0)
-        rotated_rect = rotated_layer.get_rect(center=center)
-        surface.blit(rotated_layer, rotated_rect.topleft)
+        self._blit_rotated_layer(surface, center)
 
         action_text = self.robot.current_action_name
         if action_text:
@@ -113,6 +118,10 @@ class RobotView(Drawable, ICollidable, IInspectable, IPicture):
                 self._label_fonts[scale] = pygame.font.Font(None, 20 * scale)
             action_label = self._label_fonts[scale].render(action_text, True, (255, 255, 255))
             surface.blit(action_label, (round((self.x + 26) * scale), round((self.y - 30) * scale)))
+
+    def _blit_rotated_layer(self, surface: Surface, center: tuple[int, int]) -> None:
+        rotated_layer = pygame.transform.rotozoom(self._actuator_layer, -self.heading, 1.0)
+        surface.blit(rotated_layer, rotated_layer.get_rect(center=center))
 
     def _get_motor_input(self, name: str) -> float:
         return self.robot.get_motor_input(name)
